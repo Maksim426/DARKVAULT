@@ -13,8 +13,9 @@
 ![Android](https://img.shields.io/badge/Android-.APK%20%2B%20Touch-111111?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Lang-RU%20%2F%20EN-111111?style=for-the-badge)
 [![Website](https://img.shields.io/badge/Website-darkvault--1.ai.studio-111111?style=for-the-badge)](https://darkvault-1.ai.studio/)
+[![itch.io](https://img.shields.io/badge/itch.io-DarkVault-111111?style=for-the-badge&logo=itch.io&logoColor=white)](https://maksim426.itch.io/darkvault-game)
 
-[🌐 Сайт проекта (darkvault-1.ai.studio)](https://darkvault-1.ai.studio/) • [🪟 Windows (.exe)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.exe) • [🐧 Linux AppImage](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-x86_64.AppImage) • [📦 Linux .deb](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.deb) • [⚙️ Setup.sh](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault_Setup.sh) • [📱 Android (.apk)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk) • [Все релизы](https://github.com/Maksim426/DARKVAULT/releases/latest)
+[🌐 Сайт (darkvault-1.ai.studio)](https://darkvault-1.ai.studio/) • [🎮 itch.io](https://maksim426.itch.io/darkvault-game) • [📲 Appteka](https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault) • [📥 Trashbox](https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame) • [🪟 Windows (.exe)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.exe) • [🐧 Linux AppImage](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-x86_64.AppImage) • [📦 Linux .deb](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.deb) • [⚙️ Setup.sh](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault_Setup.sh) • [📱 Android (.apk)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk) • [Все релизы](https://github.com/Maksim426/DARKVAULT/releases/latest)
 
 [Веб-портал](#-официальный-сайт-и-портал-модов) • [Windows](#-windows-installer) • [Linux](#-linux-installer) • [Android (.APK)](#-android-installer-apk--сенсорное-управление) • [Запуск из исходников](#-запуск-из-исходников) • [Управление](#-управление) • [Структура](#-структура-репозитория)
 
@@ -26,6 +27,10 @@
 
 **Сайт проекта:** **[https://darkvault-1.ai.studio/](https://darkvault-1.ai.studio/)**
 
+- **Официальные площадки:**
+  - **itch.io:** [https://maksim426.itch.io/darkvault-game](https://maksim426.itch.io/darkvault-game)
+  - **Appteka:** [https://appteka.store/app/7cer345981](https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault)
+  - **Trashbox:** [https://trashbox.ru/topics/227824/...](https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame)
 - **Загрузка актуальных версий** — прямые ссылки на `DarkVault.apk` (Android), `DarkVault.exe` (Windows) и пакеты Linux (`AppImage`, `.deb`, `Setup.sh`, `.tar.gz`, бинарник).
 - **Редактор кода модов (`.py`)** — редактирование встроенных и пользовательских скриптов прямо в браузере с шаблонами артефактов, героев и хуков комнат, плюс проверка синтаксиса.
 - **Анкеты модов и каталог** — создание анкет модов локально в браузере без входа, проверка кода, публикация в каталог и экспорт готовых файлов `.py` и анкет `.json`.
@@ -34,7 +39,7 @@
 
 ## 📱 Скачать и установить на Android **без ПК**
 
-1. С телефона откройте **[Releases](https://github.com/Maksim426/DARKVAULT/releases/latest)** или сразу нажмите: **[⬇️ Скачать DarkVault.apk](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk)**.
+1. С телефона откройте **[Releases](https://github.com/Maksim426/DARKVAULT/releases/latest)** (или страницы игры на **[Appteka](https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault)** / **[Trashbox](https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame)** / **[itch.io](https://maksim426.itch.io/darkvault-game)**) либо сразу нажмите: **[⬇️ Скачать DarkVault.apk](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk)**.
 2. Файл скачается напрямую как готовый `.apk` — **компьютер и распаковка ZIP не нужны**.
 3. Нажмите на скачанный `DarkVault.apk` и подтвердите установку.
 

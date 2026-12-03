@@ -255,9 +255,15 @@ test('index.html has zero Firebase runtime imports and Vite LICENSE middleware i
   assert.ok(html.includes('web_local_moderation.mjs'), 'index.html should import web_local_moderation.mjs');
 
   assert.ok(html.includes('https://darkvault-1.ai.studio/'), 'index.html should reference canonical site URL');
+  assert.ok(html.includes('https://maksim426.itch.io/darkvault-game'), 'index.html should link to itch.io');
+  assert.ok(html.includes('https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault'), 'index.html should link to Appteka');
+  assert.ok(html.includes('https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame'), 'index.html should link to Trashbox');
 
   const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.ok(readme.includes('https://darkvault-1.ai.studio/'), 'README.md should include official website URL');
+  assert.ok(readme.includes('https://maksim426.itch.io/darkvault-game'), 'README.md should link to itch.io');
+  assert.ok(readme.includes('https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault'), 'README.md should link to Appteka');
+  assert.ok(readme.includes('https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame'), 'README.md should link to Trashbox');
 
   const viteCfg = fs.readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
   assert.ok(viteCfg.includes('/LICENSE'), 'vite.config.ts should serve /LICENSE cleanly');

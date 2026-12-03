@@ -2,7 +2,8 @@
 
 Автономная Python/Pygame-версия процедурного нуар-рогалика в единой папке `GAME/`.
 
-**Официальный сайт и портал модов:** [https://darkvault-1.ai.studio/](https://darkvault-1.ai.studio/)
+**Официальный сайт и портал модов:** [https://darkvault-1.ai.studio/](https://darkvault-1.ai.studio/)  
+**Страницы проекта:** [itch.io](https://maksim426.itch.io/darkvault-game) · [Appteka](https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault) · [Trashbox](https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame)
 
 ## Особенности
 - **Монохромный нуар-стиль**: контрастные силуэты врагов и 4x суперсэмплинг (`Lanczos` / `Gaussian`) для героев, боссов, торговцев, машин и лавок.
