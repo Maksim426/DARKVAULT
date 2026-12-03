@@ -627,10 +627,10 @@ export async function createDarkVaultApp() {
     }
     try {
       await processVkEvent(body);
-      res.type("text/plain").send("ok");
-    } catch (_) {
-      res.status(500).send("error");
+    } catch (err) {
+      console.error("VK callback error:", err instanceof Error ? err.message : String(err));
     }
+    res.type("text/plain").send("ok");
   });
 
   // Serve plain-text LICENSE and README.md cleanly in both dev and production
