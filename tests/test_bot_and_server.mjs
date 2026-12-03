@@ -279,7 +279,7 @@ test("Express server API serves mods, support tickets, and authenticates TG/VK w
     assert.equal(vkConfirm.status, 200);
     assert.equal(await vkConfirm.text(), "vk_confirm_xyz");
 
-    // Simulator endpoint test
+    // Simulator endpoint tests
     const simRes = await fetch(`${base}/api/bots/simulate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -289,6 +289,33 @@ test("Express server API serves mods, support tickets, and authenticates TG/VK w
     const simJson = await simRes.json();
     assert.equal(simJson.ok, true);
     assert.ok(simJson.responses.length > 0);
+    assert.match(simJson.responses[0].text, /DarkVault Bot/i);
+
+    // Test game knowledge via simulator (e.g. user asking about heroes & artifacts)
+    const loreRes = await fetch(`${base}/api/bots/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "telegram", text: "Сколько всего героев и артефактов в игре?" }),
+    });
+    assert.equal(loreRes.status, 200);
+    const loreJson = await loreRes.json();
+    assert.equal(loreJson.ok, true);
+    assert.match(loreJson.responses[0].text, /22 героя/i);
+    assert.match(loreJson.responses[0].text, /123 артефакта/i);
+    assert.match(loreJson.responses[0].text, /66 боссов/i);
+
+    // Test download & launch instructions
+    const dlInfoRes = await fetch(`${base}/api/bots/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "vk", text: "Скачать и запуск" }),
+    });
+    assert.equal(dlInfoRes.status, 200);
+    const dlInfoJson = await dlInfoRes.json();
+    assert.equal(dlInfoJson.ok, true);
+    assert.match(dlInfoJson.responses[0].text, /Android/i);
+    assert.match(dlInfoJson.responses[0].text, /Windows/i);
+    assert.match(dlInfoJson.responses[0].text, /Linux/i);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     process.env = prevEnv;

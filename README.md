@@ -27,7 +27,10 @@
 
 **Сайт проекта:** **[https://darkvault-1.ai.studio/](https://darkvault-1.ai.studio/)**
 
-- **Официальные площадки:**
+- **Официальные площадки и сообщества:**
+  - **Telegram-канал:** [https://t.me/darkvault_game](https://t.me/darkvault_game)
+  - **Telegram-бот:** [https://t.me/DarkVault_assistant_bot](https://t.me/DarkVault_assistant_bot)
+  - **Сообщество ВКонтакте:** [https://vk.com/club243946710](https://vk.com/club243946710)
   - **itch.io:** [https://maksim426.itch.io/darkvault-game](https://maksim426.itch.io/darkvault-game)
   - **Appteka:** [https://appteka.store/app/7cer345981](https://appteka.store/app/7cer345981?from=search&ret=%2Fsearch%3Fq%3Ddarkvault)
   - **Trashbox:** [https://trashbox.ru/topics/227824/...](https://trashbox.ru/topics/227824/darkvault-podzemele-tmy-procedurnyj-monohromnyj-nuar-rogalik-na-python-pygame)

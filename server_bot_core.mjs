@@ -356,11 +356,11 @@ export function formatModCatalogMessage(mods, query = "") {
       : "Каталог модов пока пуст. Отправьте /publish, чтобы добавить первый мод!";
   }
   const lines = [
-    query ? `🔎 Моды по запросу «${query}»:` : `📦 Каталог модов DarkVault (${mods.length}):`,
+    query ? `Моды по запросу «${query}»:` : `Каталог модов DarkVault (${mods.length}):`,
     "",
   ];
   for (const mod of mods.slice(0, 8)) {
-    lines.push(`• ${mod.title} (${mod.filename}) — v${mod.version}`);
+    lines.push(`- ${mod.title} (${mod.filename}) — v${mod.version}`);
     lines.push(`  Автор: ${mod.authorName} · ${getCategoryLabel(mod.category)} · Скачиваний: ${mod.downloads || 0}`);
     lines.push(`  ${mod.description}`);
     lines.push(`  Скачать: /download ${mod.filename}`);
@@ -375,20 +375,25 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
   const userName = String(update.userName || "Игрок").trim() || "Игрок";
   const text = String(update.text || "").trim();
   const callbackData = String(update.callbackData || "").trim();
-  const doc = update.document || null; // { filename, code }
+  const doc = update.document || null;
   const adminUser = isBotAdmin(platform, userId, chatId, env);
 
   const siteUrl = "https://darkvault-1.ai.studio/";
-  const responses = []; // { chatId, text, keyboard?, document?: { filename, content }, replyToPlatform? }
-  const adminAlerts = []; // { text, modId?, ticketId? }
+  const tgChannelUrl = "https://t.me/darkvault_game";
+  const responses = [];
+  const adminAlerts = [];
 
   const mainKeyboard = {
     type: "main",
     buttons: [
-      { label: "📦 Каталог модов", action: "cmd:mods" },
-      { label: "📤 Опубликовать мод", action: "cmd:publish" },
-      { label: "🆘 Поддержка", action: "cmd:support" },
-      { label: "🌐 Сайт DarkVault", url: siteUrl },
+      { label: "Скачать и запуск", action: "cmd:download_info" },
+      { label: "Сайт и моды", action: "cmd:site" },
+      { label: "О проекте", action: "cmd:about" },
+      { label: "Баг или идея", action: "cmd:support" },
+      { label: "Каталог модов", action: "cmd:mods" },
+      { label: "Опубликовать мод", action: "cmd:publish" },
+      { label: "Канал Telegram", url: tgChannelUrl },
+      { label: "Сайт DarkVault", url: siteUrl },
     ],
   };
 
@@ -397,23 +402,84 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
   }
 
   function normalizeCommand(raw) {
-    const low = raw.toLowerCase();
-    if (raw === "/start" || raw === "/menu" || low === "начать" || low === "меню" || callbackData === "cmd:menu") {
+    const low = raw.toLowerCase().trim();
+    if (
+      raw === "/start" ||
+      raw === "/menu" ||
+      raw === "/help" ||
+      low === "начать" ||
+      low === "меню" ||
+      low === "помощь" ||
+      callbackData === "cmd:menu"
+    ) {
       return "menu";
     }
     if (raw === "/cancel" || low === "отмена" || callbackData === "cmd:cancel") {
       return "cancel";
     }
-    if (raw.startsWith("/mods") || raw.startsWith("/catalog") || low === "каталог" || low === "📦 каталог модов" || callbackData === "cmd:mods") {
+    if (
+      raw.startsWith("/download_info") ||
+      callbackData === "cmd:download_info" ||
+      low === "скачать и запуск" ||
+      low === "запуск" ||
+      low === "управление" ||
+      low.includes("как скачать") ||
+      low.includes("как запустить") ||
+      low.includes("горячие клавиши") ||
+      low.includes("клавиши")
+    ) {
+      return "download_info";
+    }
+    if (
+      raw.startsWith("/about") ||
+      callbackData === "cmd:about" ||
+      low === "о проекте" ||
+      low.includes("сколько") ||
+      low.includes("геро") ||
+      low.includes("артефакт") ||
+      low.includes("босс") ||
+      low.includes("лор") ||
+      low.includes("фонар") ||
+      low.includes("свет") ||
+      low.includes("освещен") ||
+      low.includes("движок") ||
+      low.includes("что за игра")
+    ) {
+      return "about";
+    }
+    if (
+      raw.startsWith("/site") ||
+      callbackData === "cmd:site" ||
+      low === "сайт и моды" ||
+      low.includes("community_mods") ||
+      low.includes("как установить мод")
+    ) {
+      return "site_mods";
+    }
+    if (
+      raw.startsWith("/mods") ||
+      raw.startsWith("/catalog") ||
+      low === "каталог" ||
+      low === "каталог модов" ||
+      callbackData === "cmd:mods"
+    ) {
       return "mods";
     }
     if (raw.startsWith("/download") || low.startsWith("скачать ") || callbackData.startsWith("dl:")) {
       return "download";
     }
-    if (raw === "/publish" || low === "опубликовать" || low === "📤 опубликовать мод" || callbackData === "cmd:publish") {
+    if (raw === "/publish" || low === "опубликовать" || low === "опубликовать мод" || callbackData === "cmd:publish") {
       return "publish";
     }
-    if (raw.startsWith("/support") || low === "поддержка" || low === "🆘 поддержка" || callbackData === "cmd:support") {
+    if (
+      raw.startsWith("/support") ||
+      low === "поддержка" ||
+      low === "баг или идея" ||
+      low === "баг" ||
+      low === "идея" ||
+      low.includes("сообщить о баге") ||
+      callbackData === "cmd:support"
+    ) {
       return "support";
     }
     if (raw.startsWith("/ticket")) {
@@ -445,15 +511,85 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
   if (cmd === "menu") {
     store.setSession(platform, userId, { step: "idle" });
     reply(
-      `🕯️ DarkVault Bot (${platform === "telegram" ? "Telegram" : "ВКонтакте"})\n\n` +
-        `Доступные команды:\n` +
-        `• /mods [поиск] — каталог модов и скачивание .py\n` +
-        `• /download <файл.py> — скачать мод для папки community_mods/\n` +
-        `• /publish — опубликовать свой мод (.py файл или код)\n` +
-        `• /support <сообщение> — написать в поддержку\n` +
-        `• /ticket <DV-...> — проверить ответ по обращению\n` +
-        (adminUser ? `\nАдмин-команды: /pending · /tickets · /reply <DV-...> <текст> · /approve <id> · /reject <id>` : "") +
-        `\n\nПортал и веб-редактор: ${siteUrl}`,
+      `DarkVault Bot (${platform === "telegram" ? "Telegram" : "ВКонтакте"})\n\n` +
+        `Главные разделы:\n` +
+        `- Скачать и запуск — инструкции для Android, Windows, Linux и управление\n` +
+        `- Сайт и моды — портал, веб-редактор и каталог для игры\n` +
+        `- О проекте — 22 героя, 123 артефакта, 66 боссов, механики и лор\n` +
+        `- Баг или идея — прямое обращение разработчику\n\n` +
+        `Команды:\n` +
+        `- /mods [поиск] — каталог модов и скачивание .py\n` +
+        `- /download <файл.py> — скачать мод для папки community_mods/\n` +
+        `- /publish — опубликовать свой мод (.py файл или код)\n` +
+        `- /support <сообщение> — написать в поддержку\n` +
+        `- /ticket <DV-...> — проверить ответ по обращению\n` +
+        (adminUser ? `\nАдмин-команды: /pending · /tickets · /reply <DV-...> <текст> · /approve <id> · /reject <id>\n` : "") +
+        `\nКанал Telegram: ${tgChannelUrl}\nПортал: ${siteUrl}`,
+      { keyboard: mainKeyboard }
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "download_info") {
+    store.setSession(platform, userId, { step: "idle" });
+    reply(
+      `СКАЧАТЬ И ЗАПУСК DARKVAULT\n\n` +
+        `Официальные площадки:\n` +
+        `- itch.io: https://maksim426.itch.io/darkvault-game\n` +
+        `- Сайт и сборки: ${siteUrl}\n` +
+        `- Релизы GitHub: https://github.com/Maksim426/DARKVAULT-GAME/releases/latest\n` +
+        `- Канал Telegram: ${tgChannelUrl}\n\n` +
+        `Android (DarkVault.apk):\n` +
+        `Скачайте DarkVault.apk прямо на телефон и подтвердите установку (при необходимости разрешите установку из неизвестных источников). Распаковка и ПК не нужны. Поддерживается сенсорное мультитач-управление и автоподстройка под экраны 19.5:9, 20:9, 21:9.\n\n` +
+        `Windows (DarkVault.exe):\n` +
+        `Скачайте DarkVault.exe и запустите. Если Windows Defender SmartScreen покажет предупреждение, нажмите «Подробнее» → «Выполнить в любом случае».\n\n` +
+        `Linux (DarkVault-Linux.tar.gz):\n` +
+        `Распакуйте архив DarkVault-Linux.tar.gz, затем в терминале выполните:\n` +
+        `chmod +x ./DarkVault\n` +
+        `./DarkVault\n` +
+        `Также в релизах доступны AppImage и .deb пакеты.\n\n` +
+        `Управление в игре:\n` +
+        `- L — переключение языка (RU / EN)\n` +
+        `- F11 или Alt+Enter — полноэкранный режим\n` +
+        `- Стрелки / WASD — перемещение\n` +
+        `- Пробел / J — атака и взаимодействие`,
+      { keyboard: mainKeyboard }
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "about") {
+    store.setSession(platform, userId, { step: "idle" });
+    reply(
+      `О ПРОЕКТЕ DARKVAULT («Подземелье Тьмы»)\n\n` +
+        `DARKVAULT — процедурный монохромный нуар-рогалик на Python (Pygame + Pillow).\n\n` +
+        `Технология без внешних ассетов:\n` +
+        `Вся графика, 2D-освещение с конусом фонаря и звук (волновой синтез PCM) генерируются программным кодом на лету — без внешних спрайтов и аудиофайлов.\n\n` +
+        `Масштаб и наполнение игры:\n` +
+        `- 22 героя со своими параметрами и стартовыми реликвиями\n` +
+        `- 123 артефакта с уникальными пассивными и активными свойствами\n` +
+        `- 66 боссов и 23 типа опасных врагов подземелья\n` +
+        `- 7 игровых режимов (включая хардкор, бесконечный спуск и испытания)\n` +
+        `- Встроенный редактор комнат, консоль разработчика и лор из 12 глав\n` +
+        `- Поддержка модов на Python (.py) в папке community_mods/\n\n` +
+        `Канал Telegram: ${tgChannelUrl}\n` +
+        `Исходники: https://github.com/Maksim426/DARKVAULT-GAME`,
+      { keyboard: mainKeyboard }
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "site_mods") {
+    store.setSession(platform, userId, { step: "idle" });
+    reply(
+      `САЙТ И МОДЫ DARKVAULT\n\n` +
+        `Официальный портал: ${siteUrl}\n\n` +
+        `На сайте доступны:\n` +
+        `- Онлайн-редактор модов на Python с валидацией синтаксиса и хуков\n` +
+        `- Каталог готовых скриптов и анкет модификаций\n` +
+        `- Скачивание готовых файлов для папки community_mods рядом с игрой\n` +
+        `- Интерактивный симулятор ботов и тикеты поддержки\n\n` +
+        `Чтобы установить мод в игру, поместите .py-файл в папку community_mods/ и включите его в меню модов.`,
       { keyboard: mainKeyboard }
     );
     return { responses, adminAlerts };
@@ -461,10 +597,13 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
 
   if (cmd === "mods") {
     store.setSession(platform, userId, { step: "idle" });
-    const query = text.replace(/^\/(mods|catalog)\s*/i, "").replace(/^(каталог|📦 каталог модов)\s*/i, "").trim();
+    const query = text
+      .replace(/^\/(mods|catalog)\s*/i, "")
+      .replace(/^(каталог|каталог модов)\s*/i, "")
+      .trim();
     const mods = store.listMods({ status: "approved", query });
     const modButtons = mods.slice(0, 6).map((m) => ({
-      label: `⬇️ ${m.title} (${m.filename})`,
+      label: `${m.title} (${m.filename})`,
       action: `dl:${m.id}`,
     }));
     reply(formatModCatalogMessage(mods, query), {
@@ -489,7 +628,7 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
     store.recordDownload(mod.id);
     const pyContent = buildGameReadyModFile(mod);
     reply(
-      `📦 ${mod.title} (v${mod.version})\nАвтор: ${mod.authorName}\n${mod.description}\n\nСкопируйте файл в папку GAME/community_mods/ или GAME/mods/ и включите его в меню модов игры.`,
+      `Мод «${mod.title}» (v${mod.version})\nАвтор: ${mod.authorName}\n${mod.description}\n\nСкопируйте файл в папку GAME/community_mods/ или GAME/mods/ и включите его в меню модов игры.`,
       { document: { filename: mod.filename, content: pyContent }, keyboard: mainKeyboard }
     );
     return { responses, adminAlerts };
@@ -498,13 +637,16 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
   if (cmd === "publish") {
     store.setSession(platform, userId, { step: "await_mod_title", draft: {} });
     reply(
-      `📤 Публикация мода в DarkVault (шаг 1 из 3)\n\nВведите название мода (от 3 до 80 символов).\nДля отмены напишите /cancel.`
+      `Публикация мода в DarkVault (шаг 1 из 3)\n\nВведите название мода (от 3 до 80 символов).\nДля отмены напишите /cancel.`
     );
     return { responses, adminAlerts };
   }
 
   if (cmd === "support") {
-    const inlineMsg = text.replace(/^\/support\s*/i, "").replace(/^(поддержка|🆘 поддержка)\s*/i, "").trim();
+    const inlineMsg = text
+      .replace(/^\/support\s*/i, "")
+      .replace(/^(поддержка|баг или идея|баг|идея)\s*/i, "")
+      .trim();
     if (inlineMsg.length >= 5) {
       const created = store.createSupportTicket({
         platform,
@@ -520,17 +662,17 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
       }
       store.setSession(platform, userId, { step: "idle" });
       reply(
-        `✅ Обращение ${created.ticket.id} зарегистрировано!\nРазработчик получил сообщение. Вы также можете проверить статус командой:\n/ticket ${created.ticket.id}`,
+        `Обращение ${created.ticket.id} зарегистрировано.\nРазработчик получил сообщение. Вы также можете проверить статус командой:\n/ticket ${created.ticket.id}`,
         { keyboard: mainKeyboard }
       );
       adminAlerts.push({
         ticketId: created.ticket.id,
-        text: `🆘 Новое обращение ${created.ticket.id} (${platform.toUpperCase()}) от ${userName}:\n${created.ticket.message}\n\nОтветить: /reply ${created.ticket.id} <ваш ответ>`,
+        text: `Новое обращение ${created.ticket.id} (${platform.toUpperCase()}) от ${userName}:\n${created.ticket.message}\n\nОтветить: /reply ${created.ticket.id} <ваш ответ>`,
       });
       return { responses, adminAlerts };
     }
     store.setSession(platform, userId, { step: "await_support_msg", draft: {} });
-    reply("🆘 Опишите ваш вопрос, баг или предложение одним сообщением (минимум 5 символов). Для отмены: /cancel.");
+    reply("Опишите ваш вопрос, баг или предложение одним сообщением (минимум 5 символов). Для отмены: /cancel.");
     return { responses, adminAlerts };
   }
 
@@ -542,8 +684,8 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
       return { responses, adminAlerts };
     }
     reply(
-      `🎫 Обращение ${ticket.id}\nСтатус: ${ticket.status === "answered" ? "Есть ответ" : "Открыто"}\nВопрос: ${ticket.message}` +
-        (ticket.replyText ? `\n\n💬 Ответ разработчика:\n${ticket.replyText}` : "\n\nОжидайте ответа разработчика.")
+      `Обращение ${ticket.id}\nСтатус: ${ticket.status === "answered" ? "Есть ответ" : "Открыто"}\nВопрос: ${ticket.message}` +
+        (ticket.replyText ? `\n\nОтвет разработчика:\n${ticket.replyText}` : "\n\nОжидайте ответа разработчика.")
     );
     return { responses, adminAlerts };
   }
@@ -564,12 +706,12 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
       reply(`Тикет ${match[1].toUpperCase()} не найден.`);
       return { responses, adminAlerts };
     }
-    reply(`✅ Ответ на тикет ${updated.id} сохранён.`);
+    reply(`Ответ на тикет ${updated.id} сохранен.`);
     if ((updated.platform === "telegram" || updated.platform === "vk") && updated.chatId) {
       responses.push({
         targetPlatform: updated.platform,
         chatId: updated.chatId,
-        text: `💬 Ответ поддержки по обращению ${updated.id}:\n${updated.replyText}`,
+        text: `Ответ поддержки по обращению ${updated.id}:\n${updated.replyText}`,
       });
     }
     return { responses, adminAlerts };
@@ -585,9 +727,9 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
       reply("Модов на проверке сейчас нет.");
       return { responses, adminAlerts };
     }
-    const lines = ["🕒 Моды на проверке:"];
+    const lines = ["Моды на проверке:"];
     for (const m of pending.slice(0, 10)) {
-      lines.push(`• ${m.id} — ${m.title} (${m.filename}) от ${m.authorName}\n  /approve ${m.id} | /reject ${m.id} причина`);
+      lines.push(`- ${m.id} — ${m.title} (${m.filename}) от ${m.authorName}\n  /approve ${m.id} | /reject ${m.id} причина`);
     }
     reply(lines.join("\n"));
     return { responses, adminAlerts };
@@ -603,9 +745,9 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
       reply("Открытых обращений в поддержку нет.");
       return { responses, adminAlerts };
     }
-    const lines = ["🎫 Открытые обращения:"];
+    const lines = ["Открытые обращения:"];
     for (const t of open.slice(0, 10)) {
-      lines.push(`• ${t.id} (${t.platform}) от ${t.userName}: ${t.message}\n  /reply ${t.id} ответ`);
+      lines.push(`- ${t.id} (${t.platform}) от ${t.userName}: ${t.message}\n  /reply ${t.id} ответ`);
     }
     reply(lines.join("\n"));
     return { responses, adminAlerts };
@@ -631,12 +773,12 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
       reply(`Мод ${modId} не найден.`);
       return { responses, adminAlerts };
     }
-    reply(`✅ Мод «${updated.title}» (${updated.filename}): ${getStatusLabel(updated.status)}.`);
+    reply(`Мод «${updated.title}» (${updated.filename}): ${getStatusLabel(updated.status)}.`);
     if ((updated.source === "telegram" || updated.source === "vk") && updated.sourceChatId) {
       responses.push({
         targetPlatform: updated.source,
         chatId: updated.sourceChatId,
-        text: `📢 Статус вашего мода «${updated.title}» обновлён: ${getStatusLabel(updated.status)}${reason ? `\nКомментарий: ${reason}` : ""}`,
+        text: `Статус вашего мода «${updated.title}» обновлен: ${getStatusLabel(updated.status)}${reason ? `\nКомментарий: ${reason}` : ""}`,
       });
     }
     return { responses, adminAlerts };
@@ -660,12 +802,12 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
     }
     store.setSession(platform, userId, { step: "idle" });
     reply(
-      `✅ Обращение ${created.ticket.id} отправлено в поддержку!\nСтатус можно проверить командой /ticket ${created.ticket.id}`,
+      `Обращение ${created.ticket.id} отправлено в поддержку.\nСтатус можно проверить командой /ticket ${created.ticket.id}`,
       { keyboard: mainKeyboard }
     );
     adminAlerts.push({
       ticketId: created.ticket.id,
-      text: `🆘 Новое обращение ${created.ticket.id} (${platform.toUpperCase()}) от ${userName}:\n${created.ticket.message}\n\nОтветить: /reply ${created.ticket.id} <ответ>`,
+      text: `Новое обращение ${created.ticket.id} (${platform.toUpperCase()}) от ${userName}:\n${created.ticket.message}\n\nОтветить: /reply ${created.ticket.id} <ответ>`,
     });
     return { responses, adminAlerts };
   }
@@ -725,7 +867,7 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
     );
 
     if (!res.ok) {
-      reply(`❌ Не удалось принять мод:\n• ${res.errors.join("\n• ")}\n\nИсправьте код и пришлите снова, или напишите /cancel.`);
+      reply(`Не удалось принять мод:\n- ${res.errors.join("\n- ")}\n\nИсправьте код и пришлите снова, или напишите /cancel.`);
       return { responses, adminAlerts };
     }
 
@@ -734,14 +876,14 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
     const isApproved = mod.status === "approved";
     reply(
       isApproved
-        ? `✅ Мод «${mod.title}» (${mod.filename}) проверен и опубликован в каталог DarkVault!\nСкачать в любое время: /download ${mod.filename}`
-        : `🕒 Мод «${mod.title}» (${mod.filename}) сохранён и отправлен на проверку (${mod.id}).`,
+        ? `Мод «${mod.title}» (${mod.filename}) проверен и опубликован в каталог DarkVault.\nСкачать в любое время: /download ${mod.filename}`
+        : `Мод «${mod.title}» (${mod.filename}) сохранен и отправлен на проверку (${mod.id}).`,
       { keyboard: mainKeyboard }
     );
     adminAlerts.push({
       modId: mod.id,
       text:
-        `📦 Новый мод (${platform.toUpperCase()}): ${mod.title} (${mod.filename})\n` +
+        `Новый мод (${platform.toUpperCase()}): ${mod.title} (${mod.filename})\n` +
         `Автор: ${mod.authorName} · Статус: ${getStatusLabel(mod.status)}\n` +
         `Хуки: ${mod.hooks.join(", ") || "нет"}\n` +
         `Управление: /approve ${mod.id} | /reject ${mod.id} причина`,
@@ -750,7 +892,7 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
   }
 
   reply(
-    `Не распознал команду. Выберите действие или введите /mods, /publish, /support или /menu.`,
+    `Не распознал команду. Выберите действие или введите /mods, /publish, /support, «Скачать и запуск» или «О проекте».`,
     { keyboard: mainKeyboard }
   );
   return { responses, adminAlerts };

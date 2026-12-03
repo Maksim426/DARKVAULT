@@ -18,6 +18,7 @@ const LINKS = Object.freeze({
   github: "https://github.com/Maksim426/DARKVAULT-GAME",
   releases: "https://github.com/Maksim426/DARKVAULT-GAME/releases/latest",
   vk: "https://vk.com/club243946710",
+  channel: "https://t.me/darkvault_game",
 });
 
 const BTN = Object.freeze({

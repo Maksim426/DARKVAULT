@@ -449,6 +449,7 @@ export async function createDarkVaultApp() {
       vkConfigured: Boolean(process.env.VK_GROUP_TOKEN),
       telegramUsername: safeTgUser ? `@${safeTgUser}` : "",
       telegramUrl: safeTgUser ? `https://t.me/${safeTgUser}` : "",
+      telegramChannelUrl: "https://t.me/darkvault_game",
       vkGroupUrl: safeVkUrl,
       siteUrl: "https://darkvault-1.ai.studio/",
       webhookPaths: {
