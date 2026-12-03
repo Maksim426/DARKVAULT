@@ -1,0 +1,17 @@
+{
+  "name": "darkvault",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite --port 3000 --host 0.0.0.0",
+    "start": "vite preview --port 3000 --host 0.0.0.0",
+    "build": "vite build && python3 -m py_compile GAME/*.py \"Windows installer\"/*.py \"Linux installer\"/*.py \"Android installer\"/*.py",
+    "lint": "npx eslint firestore.rules && python3 -m py_compile GAME/*.py \"Windows installer\"/*.py \"Linux installer\"/*.py \"Android installer\"/*.py"
+  },
+  "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.16.0",
+    "firebase": "^13.4.0",
+    "vite": "^8.4.1"
+  }
+}

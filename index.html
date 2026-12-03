@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DarkVault — Подземелье Тьмы · Редактор кода &amp; Releases</title>
+  <meta name="description" content="Процедурный монохромный нуар-рогалик DarkVault: 22 героя, 123 артефакта, 66 боссов, 7 режимов, локальный и сетевой кооператив, редактор кода модов с ИИ-агентом и кроссплатформенные сборки." />
+  <meta property="og:title" content="DarkVault — Подземелье Тьмы" />
+  <meta property="og:description" content="Процедурный монохромный нуар-рогалик DarkVault: 22 героя, 123 артефакта, 66 боссов, 7 режимов, кооператив и встроенный IDE-редактор модов." />
+  <style>
+    :root {
+      --bg: #070707;
+      --panel: #101010;
+      --panel-alt: #151515;
+      --border: #3a3a3a;
+      --text: #f2f2f2;
+      --muted: #a6a6a6;
+      --dim: #7a7a7a;
+      --accent: #e5e5e5;
+      --ok: #9ed9b1;
+      --err: #e59898;
+      --warn: #e5c687;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    body {
+      background:
+        radial-gradient(ellipse 900px 420px at 50% -80px, rgba(255, 255, 255, 0.065), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "DejaVu Sans", sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 56px;
+      overflow-x: hidden;
+    }
+    .container {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .hero {
+      background: linear-gradient(180deg, #131313 0%, var(--panel) 100%);
+      border: 1px solid #2e2e2e;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .hero-img {
+      width: 100%;
+      max-height: 270px;
+      object-fit: cover;
+      display: block;
+      border-bottom: 1px solid #2a2a2a;
+    }
+    .hero-body {
+      padding: 24px 26px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h1 {
+      font-size: clamp(22px, 3.2vw, 31px);
+      letter-spacing: 0.05em;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 14.5px;
+      max-width: 78ch;
+      line-height: 1.6;
+    }
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px 0 4px;
+      border-top: 1px solid #222222;
+      border-bottom: 1px solid #222222;
+    }
+    .stat-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid #242424;
+      border-radius: 8px;
+    }
+    .stat-val {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      font-variant-numeric: tabular-nums;
+      color: #f6f6f6;
+    }
+    .stat-lbl {
+      font-size: 11.5px;
+      color: var(--dim);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 2px;
+    }
+    .linux-formats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #131313;
+      border: 1px solid #262626;
+      border-radius: 8px;
+    }
+    .linux-formats-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 12.5px;
+      text-decoration: none;
+      letter-spacing: 0.02em;
+      transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 12px;
+    }
+    .btn-primary {
+      background: #f4f4f4;
+      color: #090909;
+      border: 1px solid #ffffff;
+      box-shadow: 0 4px 16px rgba(255, 255, 255, 0.12);
+    }
+    .btn-primary:hover { background: #ffffff; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(255, 255, 255, 0.18); }
+    .btn-secondary {
+      background: #171717;
+      color: var(--text);
+      border: 1px solid #333333;
+    }
+    .btn-secondary:hover { background: #222222; border-color: #6b6b6b; transform: translateY(-1px); }
+    .btn-danger {
+      background: #231414;
+      color: var(--err);
+      border: 1px solid #593333;
+    }
+    .btn-danger:hover { background: #331b1b; border-color: #8c4a4a; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: linear-gradient(180deg, #121212 0%, var(--panel) 100%);
+      border: 1px solid #2c2c2c;
+      border-radius: 12px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    .portal-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 14px 4px 0;
+      border-top: 1px solid #1f1f1f;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+    .portal-footer a {
+      color: var(--muted);
+      text-decoration: none;
+      border-bottom: 1px dotted #555;
+    }
+    .portal-footer a:hover { color: #ffffff; border-bottom-color: #ffffff; }
+    @media (max-width: 780px) {
+      .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .actions { grid-template-columns: 1fr; }
+    }
+    .card h2 {
+      font-size: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .card p, .card li {
+      color: var(--muted);
+      font-size: 14px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .card ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    code {
+      background: #1a1a1a;
+      border: 1px solid #2e2e2e;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      color: #e6e6e6;
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    /* Mod Loader & Code Editor UI Section */
+    .mod-loader-section {
+      background: linear-gradient(180deg, #121212 0%, var(--panel) 100%);
+      border: 1px solid #2c2c2c;
+      border-radius: 14px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+    .mod-loader-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .mod-loader-header h2 {
+      font-size: 17px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .mod-toolbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .mod-search {
+      flex: 1;
+      min-width: 210px;
+      background: #181818;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+    }
+    .mod-search:focus { border-color: #888; }
+    .mod-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 540px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .mod-item {
+      background: var(--panel-alt);
+      border: 1px solid #2d2d2d;
+      border-radius: 8px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      transition: border-color 0.15s ease;
+    }
+    .mod-item:hover { border-color: #4f4f4f; }
+    .mod-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      text-align: left;
+      padding: 0;
+      flex: 1;
+      min-width: 0;
+      color: inherit;
+      font: inherit;
+    }
+    .mod-title-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .mod-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      color: #f2f2f2;
+      text-decoration: underline dotted #777;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .mod-info:hover .mod-title { color: #ffffff; }
+    .mod-tag {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      border: 1px solid #383838;
+      background: #1c1c1c;
+      color: var(--muted);
+    }
+    .mod-desc {
+      font-size: 13px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .mod-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .contacts-section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .contacts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .contact-box {
+      background: var(--panel-alt);
+      border: 1px solid #2d2d2d;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .contact-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--dim);
+    }
+    .contact-value {
+      font-size: 14px;
+      color: var(--text);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      text-decoration: none;
+    }
+    .contact-value:hover { text-decoration: underline; }
+    .contacts-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #2b2b2b;
+      transition: .2s;
+      border-radius: 24px;
+      border: 1px solid #444;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 2px;
+      bottom: 2px;
+      background-color: #bfbfbf;
+      transition: .2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: #f2f2f2; border-color: #fff; }
+    input:checked + .slider:before { transform: translateX(22px); background-color: #0b0b0b; }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-card {
+      background: #121212;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 760px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .modal-header h3 { font-size: 15.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .modal-close {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 22px;
+      line-height: 1;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+    .modal-close:hover { color: #fff; border-color: #444; }
+    .modal-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      background: #101010;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    .modal-footer-sticky {
+      padding: 12px 18px;
+      border-top: 1px solid #2b2b2b;
+      background: #121212;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .file-input-dark {
+      color: var(--muted);
+      font-size: 12.5px;
+      padding: 4px 0;
+    }
+    .file-input-dark::file-selector-button {
+      background: #1a1a1a;
+      color: var(--text);
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      padding: 6px 12px;
+      margin-right: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .file-input-dark::file-selector-button:hover {
+      background: #252525;
+      border-color: #666;
+    }
+    .editor-snippets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .code-textarea {
+      width: 100%;
+      min-height: 290px;
+      background: #080808;
+      color: #efefef;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+      tab-size: 4;
+      outline: none;
+    }
+    .code-textarea:focus { border-color: #8a8a8a; }
+    .editor-status {
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid #2b2b2b;
+      background: #141414;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .editor-status.valid { border-color: #2f523b; color: var(--ok); }
+    .editor-status.invalid { border-color: #663636; color: var(--err); }
+    .modal-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-top: 4px;
+    }
+    .modal-footer-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .field-input {
+      width: 100%;
+      background: #181818;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+      font-family: inherit;
+    }
+    .field-input:focus { border-color: #888; }
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .field-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .portal-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 4px;
+      background: #0c0c0c;
+      border: 1px solid #282828;
+      border-radius: 8px;
+      align-items: center;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn[aria-selected="true"] {
+      background: #1e1e1e;
+      color: #ffffff;
+      border-color: #3d3d3d;
+    }
+    .auth-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .auth-user-text {
+      font-size: 12.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .status-line {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .status-pending { color: var(--warn); }
+    .status-changes_requested { color: var(--warn); }
+    .status-approved { color: var(--ok); }
+    .status-rejected { color: var(--err); }
+    .mod-note-box {
+      font-size: 12.5px;
+      color: var(--muted);
+      padding-top: 4px;
+      border-top: 1px solid #252525;
+      margin-top: 4px;
+      overflow-wrap: anywhere;
+    }
+    .tab-panel[hidden] { display: none; }
+    .empty-state-box {
+      background: #131313;
+      border: 1px solid #282828;
+      border-radius: 8px;
+      padding: 22px 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .inline-auth-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid #353535;
+      background: #161616;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 14px 10px 32px; }
+      .hero-img { max-height: 190px; }
+      .hero-body, .mod-loader-section, .contacts-section { padding: 16px; }
+      .actions { flex-direction: column; }
+      .actions .btn { width: 100%; }
+      .mod-toolbar { flex-direction: column; align-items: stretch; }
+      .mod-item { flex-direction: column; align-items: stretch; }
+      .mod-controls { justify-content: space-between; flex-wrap: wrap; }
+      .modal-footer { flex-direction: column; align-items: stretch; }
+      .modal-footer-group { justify-content: flex-end; }
+      .form-grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="hero">
+      <img src="./preview.jpg" alt="Подземелье Тьмы · DarkVault" class="hero-img" />
+      <div class="hero-body">
+        <h1>Подземелье Тьмы · DarkVault</h1>
+        <p class="subtitle">
+          Процедурный монохромный нуар-рогалик с мягкими динамическими тенями по силуэту, 3-ударным ближним комбо с отражением снарядов, процедурным саундтреком (OST), адаптивным широким режимом на Android (60 FPS) и встроенным IDE-редактором модов.
+        </p>
+        <div class="stats-strip" aria-label="Ключевые показатели DarkVault">
+          <div class="stat-cell">
+            <span class="stat-val">22</span>
+            <span class="stat-lbl">Героя</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-val">123</span>
+            <span class="stat-lbl">Артефакта</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-val">66</span>
+            <span class="stat-lbl">Уникальных боссов</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-val">60 FPS</span>
+            <span class="stat-lbl">Android · OST</span>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk" target="_blank" rel="noopener noreferrer">
+            Скачать .APK (Android)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.exe" target="_blank" rel="noopener noreferrer">
+            Скачать .EXE (Windows)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-x86_64.AppImage" target="_blank" rel="noopener noreferrer">
+            Скачать AppImage (Linux)
+          </a>
+          <a class="btn btn-secondary" href="./README.md">Документация (README)</a>
+        </div>
+        <div class="linux-formats" aria-label="Пакеты установки для Linux">
+          <span class="linux-formats-label">Linux форматы:</span>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-x86_64.AppImage" target="_blank" rel="noopener noreferrer">AppImage</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.deb" target="_blank" rel="noopener noreferrer">.deb (Debian/Ubuntu)</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault_Setup.sh" target="_blank" rel="noopener noreferrer">Setup.sh</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-Linux.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault" target="_blank" rel="noopener noreferrer">Бинарник DarkVault</a>
+        </div>
+        <div class="meta" id="apk-meta">Релизы: GitHub Latest (Android .APK · Windows .EXE · Linux AppImage / .deb / Setup.sh / .tar.gz / Бинарник) · Python 3.10+ / Pygame 2.5+</div>
+      </div>
+    </section>
+
+    <!-- Code Editor & Mod Moderation UI Section -->
+    <section class="mod-loader-section" aria-labelledby="code-editor-heading">
+      <div class="mod-loader-header">
+        <div>
+          <h2 id="code-editor-heading">Редактор кода &amp; Анкеты модов</h2>
+          <span class="meta" id="mod-status-text">Активных модов: 5 / 5</span>
+        </div>
+        <div class="header-controls">
+          <button type="button" id="btn-open-help" class="btn btn-secondary btn-sm">Справка API</button>
+        </div>
+      </div>
+
+      <div class="portal-tabs" role="tablist" aria-label="Разделы модов">
+        <button type="button" role="tab" id="tab-btn-editor" class="tab-btn" aria-selected="true" aria-controls="panel-editor">Редактор модов</button>
+        <button type="button" role="tab" id="tab-btn-my" class="tab-btn" aria-selected="false" aria-controls="panel-my">Анкеты модов (0)</button>
+        <button type="button" role="tab" id="tab-btn-approved" class="tab-btn" aria-selected="false" aria-controls="panel-approved">Каталог для игры (0)</button>
+      </div>
+
+      <div id="panel-editor" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-editor">
+        <div class="mod-toolbar" style="margin-bottom: 12px;">
+          <label for="mod-search-input" class="sr-only">Поиск модов</label>
+          <input type="text" id="mod-search-input" class="mod-search" placeholder="Поиск скриптов и модов по названию..." />
+          <button type="button" id="btn-reset-mods" class="btn btn-secondary btn-sm">Сбросить моды</button>
+          <button type="button" id="btn-install-mod" class="btn btn-secondary">+ Установить мод (.py)</button>
+          <button type="button" id="btn-open-submit-mod" class="btn btn-primary">+ Создать анкету мода</button>
+        </div>
+        <div class="mod-list" id="mod-loader-list" data-testid="mod-list">
+          <!-- populated via js -->
+        </div>
+      </div>
+
+      <div id="panel-my" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-my" hidden>
+        <div class="mod-toolbar" style="margin-bottom: 12px; justify-content: space-between;">
+          <span class="meta">Создавайте анкеты модов локально без входа и выгружайте готовые .py / .json файлы.</span>
+          <button type="button" id="btn-my-new-submission" class="btn btn-primary btn-sm">+ Новая анкета</button>
+        </div>
+        <div class="mod-list" id="my-submissions-list" data-testid="my-submissions-list"></div>
+      </div>
+
+      <div id="panel-approved" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-approved" hidden>
+        <div class="mod-toolbar" style="margin-bottom: 12px;">
+          <label for="approved-search-input" class="sr-only">Поиск готовых модов</label>
+          <input type="text" id="approved-search-input" class="mod-search" placeholder="Поиск среди готовых модов для игры..." />
+        </div>
+        <div class="mod-list" id="approved-mods-list" data-testid="approved-mods-list"></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2>Android (.APK) · Широкий режим</h2>
+        <ul>
+          <li>Скачайте <code>DarkVault.apk</code> на телефон Android и разрешите установку из неизвестных источников.</li>
+          <li>Широкий горизонтальный формат (<code>Авто</code>, <code>19.5:9</code>, <code>20:9</code>, <code>21:9</code>) заполняет весь экран телефона без чёрных полос.</li>
+          <li>Мультитач-стики, кнопки рывка, бомбы и реликвии подстраиваются под соотношение сторон автоматически.</li>
+          <li>Поддерживается совместная игра по локальной сети (LAN Co-op) между Android, Windows и Linux.</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>Windows (.EXE), Linux &amp; Редактор кода</h2>
+        <ul>
+          <li>Workflow <code>.github/workflows/build-installers.yml</code> собирает <code>DarkVault.exe</code>, Linux (<code>AppImage</code>, <code>.deb</code>, <code>Setup.sh</code>, <code>.tar.gz</code>, <code>DarkVault</code>) и <code>DarkVault.apk</code>.</li>
+          <li>Встроенный <strong>Редактор кода</strong> для ПК: подсветка Python, Undo/Redo, поиск <code>Ctrl+F</code>, проверка синтаксиса и ИИ-агент.</li>
+          <li>Атомарные сохранения (<code>.tmp</code> + <code>os.replace</code>) и стабильный выход для Linux (Arch / Hyprland).</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>Локальная сборка</h2>
+        <ul>
+          <li>Android: <code>./Android installer/BUILD_ANDROID_APK.sh</code></li>
+          <li>Linux: <code>./Linux installer/BUILD_LINUX.sh</code></li>
+          <li>Windows: <code>Windows installer\BUILD_WINDOWS.bat</code></li>
+        </ul>
+      </article>
+    </section>
+
+    <footer class="portal-footer">
+      <span>DarkVault · © 2026 Maksim Polienko</span>
+      <span><a href="./LICENSE">Proprietary Source-Available License</a> · <a href="./README.md">README</a></span>
+    </footer>
+  </main>
+
+  <!-- Interactive Mod Code Editor Modal -->
+  <div class="modal-overlay" id="mod-modal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-mod-title">
+      <div class="modal-header">
+        <h3 id="modal-mod-title">Редактор кода мода</h3>
+        <button type="button" class="modal-close" id="btn-close-mod-modal" aria-label="Закрыть окно кода">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="editor-snippets">
+          <span class="meta">Вставить шаблон:</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-snippet="item">+ Артефакт</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-snippet="hero">+ Герой</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-snippet="hook">+ Хук комнаты</button>
+        </div>
+        <label for="modal-editor-textarea" class="sr-only">Редактируемый исходный код мода Python</label>
+        <textarea id="modal-editor-textarea" class="code-textarea" spellcheck="false"></textarea>
+        <div id="modal-editor-status" class="editor-status" aria-live="polite"></div>
+        <div class="modal-footer">
+          <div class="modal-footer-group">
+            <button type="button" id="btn-download-mod" class="btn btn-secondary btn-sm">Скачать .py</button>
+            <button type="button" id="btn-editor-to-moderation" class="btn btn-secondary btn-sm">Создать анкету</button>
+            <button type="button" id="btn-delete-mod" class="btn btn-danger btn-sm">Удалить</button>
+          </div>
+          <div class="modal-footer-group">
+            <button type="button" id="btn-cancel-mod-modal" class="btn btn-secondary">Отмена</button>
+            <button type="button" id="btn-save-mod" class="btn btn-primary">Сохранить и применить</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Help Modal -->
+  <div class="modal-overlay" id="help-modal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="help-modal-title" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3 id="help-modal-title">Справка Mod API · Редактор кода</h3>
+        <button type="button" class="modal-close" id="btn-close-help-modal" aria-label="Закрыть справку">&times;</button>
+      </div>
+      <div class="modal-body" style="background:#141414;">
+        <p style="color:var(--muted); font-size:14px;">Встроенный редактор кода модов DarkVault поддерживает локальное редактирование Python-скриптов, шаблоны артефактов и героев, проверку синтаксиса и перехват игровых событий.</p>
+        <div class="contact-box">
+          <span class="contact-label">Доступные хуки</span>
+          <span class="contact-value">on_register · on_player_init · on_run_start · on_room_enter · on_room_clear · on_new_floor</span>
+        </div>
+        <div class="contact-box">
+          <span class="contact-label">Регистрация контента</span>
+          <span class="contact-value">api.add_item({...}) · api.add_hero({...}) · api.log(...)</span>
+        </div>
+        <div class="contact-box">
+          <span class="contact-label">Хранение данных</span>
+          <span class="contact-value">Локально в браузере (localStorage) · экспорт готовых .py и анкет .json без регистрации</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px;">
+          <button type="button" id="btn-close-help-footer" class="btn btn-primary">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install Mod Modal -->
+  <div class="modal-overlay" id="install-modal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="install-modal-title" style="max-width: 580px;">
+      <div class="modal-header">
+        <h3 id="install-modal-title">Установка нового мода (.py)</h3>
+        <button type="button" class="modal-close" id="btn-close-install-modal" aria-label="Закрыть установку мода">&times;</button>
+      </div>
+      <div class="modal-body" style="background:#141414;">
+        <p style="color:var(--muted); font-size:14px;">Выберите файл скрипта мода на компьютере или вставьте Python-код:</p>
+        <div>
+          <label for="mod-filename-input" class="meta" style="display:block; margin-bottom:4px;">Имя файла (.py, необязательно):</label>
+          <input type="text" id="mod-filename-input" class="field-input" placeholder="например: shadow_blade.py" />
+        </div>
+        <div>
+          <label for="mod-file-input" class="sr-only">Файл мода (.py)</label>
+          <input type="file" id="mod-file-input" accept=".py" style="color:#f2f2f2; font-size:13px;" />
+        </div>
+        <label for="mod-code-textarea" class="sr-only">Код мода Python</label>
+        <textarea id="mod-code-textarea" class="code-textarea" style="min-height:180px;" placeholder="MOD_NAME = &quot;My Mod&quot;&#10;MOD_DESC = &quot;Описание...&quot;&#10;&#10;def on_register(api):&#10;    api.log(&quot;Ready&quot;)"></textarea>
+        <div id="install-error-msg" style="color:var(--err); font-size:12.5px; min-height:18px;" aria-live="polite"></div>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" id="btn-cancel-install-modal" class="btn btn-secondary">Отмена</button>
+          <button type="button" id="btn-submit-install-mod" class="btn btn-primary">Установить и сохранить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Submit Mod for Moderation Modal -->
+  <div class="modal-overlay" id="moderation-submit-modal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sub-modal-title">
+      <div class="modal-header">
+        <h3 id="sub-modal-title">Анкета мода для DarkVault</h3>
+        <button type="button" class="modal-close" id="btn-close-sub-modal" aria-label="Закрыть окно анкеты мода">&times;</button>
+      </div>
+      <div class="modal-body">
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="sub-title-input" class="field-label">Название мода *</label>
+            <input type="text" id="sub-title-input" class="field-input" maxlength="80" placeholder="Например: Shadow Altar Pack" />
+          </div>
+          <div class="field-group">
+            <label for="sub-filename-input" class="field-label">Имя файла (.py) *</label>
+            <input type="text" id="sub-filename-input" class="field-input" maxlength="64" placeholder="shadow_altar.py" />
+          </div>
+          <div class="field-group">
+            <label for="sub-author-input" class="field-label">Автор *</label>
+            <input type="text" id="sub-author-input" class="field-input" maxlength="60" placeholder="Ваш никнейм" />
+          </div>
+          <div class="field-group">
+            <label for="sub-category-select" class="field-label">Категория *</label>
+            <select id="sub-category-select" class="field-input">
+              <option value="item">Артефакты и реликвии</option>
+              <option value="hero">Новые герои</option>
+              <option value="gameplay">Геймплей и комнаты</option>
+              <option value="balance">Баланс и хардкор</option>
+              <option value="coop">Кооператив / LAN</option>
+              <option value="other">Другое</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="sub-version-input" class="field-label">Версия *</label>
+            <input type="text" id="sub-version-input" class="field-input" maxlength="20" value="1.0" />
+          </div>
+          <div class="field-group">
+            <label for="sub-file-input" class="field-label">Загрузить из файла (.py)</label>
+            <input type="file" id="sub-file-input" accept=".py" class="file-input-dark" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="sub-desc-input" class="field-label">Краткое описание для игроков *</label>
+          <input type="text" id="sub-desc-input" class="field-input" maxlength="400" placeholder="Что добавляет или меняет мод в DarkVault..." />
+        </div>
+
+        <div class="field-group">
+          <label for="sub-note-input" class="field-label">Заметка или инструкция по установке (необязательно)</label>
+          <input type="text" id="sub-note-input" class="field-input" maxlength="500" placeholder="Как протестировать, совместимость с кооперативом и т.д." />
+        </div>
+
+        <div class="field-group">
+          <label for="sub-code-textarea" class="field-label">Исходный код Python (.py) *</label>
+          <textarea id="sub-code-textarea" class="code-textarea" style="min-height:135px;" spellcheck="false" placeholder="MOD_NAME = &quot;My Mod&quot;&#10;MOD_DESC = &quot;Описание...&quot;&#10;&#10;def on_register(api):&#10;    api.log(&quot;Ready&quot;)"></textarea>
+        </div>
+
+        <div id="sub-live-status" class="editor-status" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer-sticky">
+        <span class="meta">Анкета сохраняется локально и доступна для экспорта (.py / .json)</span>
+        <div class="modal-footer-group">
+          <button type="button" id="btn-cancel-sub-modal" class="btn btn-secondary">Отмена</button>
+          <button type="button" id="btn-submit-moderation" class="btn btn-primary">Сохранить анкету</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Review & Publish Modal -->
+  <div class="modal-overlay" id="moderation-review-modal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+      <div class="modal-header">
+        <h3 id="review-modal-title">Проверка и публикация анкеты</h3>
+        <button type="button" class="modal-close" id="btn-close-review-modal" aria-label="Закрыть окно проверки анкеты">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="meta" id="review-meta-line"></div>
+        <div class="mod-note-box" id="review-desc-line"></div>
+        <div class="mod-note-box" id="review-author-note" hidden></div>
+        <div id="review-security-status" class="editor-status"></div>
+        <label for="review-code-preview" class="field-label">Исходный код анкеты</label>
+        <textarea id="review-code-preview" class="code-textarea" style="min-height:170px;" readonly spellcheck="false"></textarea>
+        <div class="field-group">
+          <label for="review-comment-input" class="field-label">Заметка к проверке</label>
+          <input type="text" id="review-comment-input" class="field-input" maxlength="600" placeholder="Заметки по проверке или изменениям..." />
+        </div>
+        <div id="review-error-msg" style="color:var(--err); font-size:12.5px;" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer-sticky">
+        <button type="button" id="btn-review-download" class="btn btn-secondary btn-sm">Скачать для community_mods (.py)</button>
+        <div class="modal-footer-group">
+          <button type="button" id="btn-review-reject" class="btn btn-danger btn-sm">Отклонить</button>
+          <button type="button" id="btn-review-changes" class="btn btn-secondary btn-sm">На доработку</button>
+          <button type="button" id="btn-review-approve" class="btn btn-primary btn-sm">Одобрить в игру</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      DEFAULT_MODS,
+      CODE_SNIPPETS,
+      parseModMetadata,
+      validatePythonLikeSyntax,
+      mergeStoredMods,
+      filterModsList,
+      sanitizeModFilename,
+    } from "./web_mod_editor.mjs";
+    import {
+      getCategoryLabel,
+      getStatusLabel,
+      sanitizeSubmissionFilename,
+      validateModSubmissionPayload,
+      buildGameReadyModFile,
+      inspectModSecurity,
+    } from "./web_mod_moderation.mjs";
+    import {
+      getLastAuthorName,
+      loadLocalSubmissions,
+      createLocalSubmission,
+      updateLocalSubmission,
+      setLocalSubmissionStatus,
+      deleteLocalSubmission,
+      getApprovedCatalogMods,
+      buildSubmissionAnketaJson,
+    } from "./web_local_moderation.mjs";
+
+    const STORAGE_KEY = "darkvault_mods_web_advanced";
+    let modsData = DEFAULT_MODS.map((m) => ({ ...m }));
+    let currentEditingFilename = null;
+    let pendingDeleteConfirm = false;
+
+    // Local Anketa & Catalog State
+    let activeTab = "editor";
+    let editingSubmissionId = null;
+    let reviewingSubmissionId = null;
+    let pendingWithdrawId = null;
+    let mySubmissions = [];
+    let approvedMods = [];
+
+    const elList = document.getElementById("mod-loader-list");
+    const elStatus = document.getElementById("mod-status-text");
+    const elSearch = document.getElementById("mod-search-input");
+    const elModModal = document.getElementById("mod-modal");
+    const elModalTitle = document.getElementById("modal-mod-title");
+    const elModalTextarea = document.getElementById("modal-editor-textarea");
+    const elModalStatus = document.getElementById("modal-editor-status");
+    const elDeleteBtn = document.getElementById("btn-delete-mod");
+    const elHelpModal = document.getElementById("help-modal");
+    const elInstallModal = document.getElementById("install-modal");
+    const elInstallFilename = document.getElementById("mod-filename-input");
+    const elInstallTextarea = document.getElementById("mod-code-textarea");
+    const elInstallErr = document.getElementById("install-error-msg");
+
+    const elTabBtnEditor = document.getElementById("tab-btn-editor");
+    const elTabBtnMy = document.getElementById("tab-btn-my");
+    const elTabBtnApproved = document.getElementById("tab-btn-approved");
+    const elPanelEditor = document.getElementById("panel-editor");
+    const elPanelMy = document.getElementById("panel-my");
+    const elPanelApproved = document.getElementById("panel-approved");
+    const elMyList = document.getElementById("my-submissions-list");
+    const elApprovedList = document.getElementById("approved-mods-list");
+    const elApprovedSearch = document.getElementById("approved-search-input");
+
+    const elSubModal = document.getElementById("moderation-submit-modal");
+    const elSubModalTitle = document.getElementById("sub-modal-title");
+    const elSubTitle = document.getElementById("sub-title-input");
+    const elSubFilename = document.getElementById("sub-filename-input");
+    const elSubAuthor = document.getElementById("sub-author-input");
+    const elSubCategory = document.getElementById("sub-category-select");
+    const elSubVersion = document.getElementById("sub-version-input");
+    const elSubDesc = document.getElementById("sub-desc-input");
+    const elSubNote = document.getElementById("sub-note-input");
+    const elSubCode = document.getElementById("sub-code-textarea");
+    const elSubStatus = document.getElementById("sub-live-status");
+    const elSubSubmitBtn = document.getElementById("btn-submit-moderation");
+
+    const elReviewModal = document.getElementById("moderation-review-modal");
+    const elReviewMeta = document.getElementById("review-meta-line");
+    const elReviewDesc = document.getElementById("review-desc-line");
+    const elReviewAuthorNote = document.getElementById("review-author-note");
+    const elReviewSecurity = document.getElementById("review-security-status");
+    const elReviewCode = document.getElementById("review-code-preview");
+    const elReviewComment = document.getElementById("review-comment-input");
+    const elReviewErr = document.getElementById("review-error-msg");
+
+    function triggerTextDownload(filename, content, mimeType = "text/x-python;charset=utf-8") {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 250);
+    }
+
+    function triggerPyDownload(filename, content) {
+      triggerTextDownload(filename, content, "text/x-python;charset=utf-8");
+    }
+
+    function saveModsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(modsData));
+      } catch (_) {}
+    }
+
+    function refreshSubmissionViews() {
+      mySubmissions = loadLocalSubmissions();
+      approvedMods = getApprovedCatalogMods(mySubmissions);
+      updateTabCounts();
+      renderMySubmissions();
+      renderApprovedMods();
+    }
+
+    function updateStatusCounter(filteredCount) {
+      const activeCount = modsData.filter((m) => m.enabled).length;
+      if (typeof filteredCount === "number" && filteredCount !== modsData.length) {
+        elStatus.textContent = `Найдено: ${filteredCount} · Активных: ${activeCount} / ${modsData.length}`;
+      } else {
+        elStatus.textContent = `Активных модов: ${activeCount} / ${modsData.length}`;
+      }
+    }
+
+    function updateTabCounts() {
+      elTabBtnMy.textContent = `Анкеты модов (${mySubmissions.length})`;
+      elTabBtnApproved.textContent = `Каталог для игры (${approvedMods.length})`;
+    }
+
+    function setActiveTab(tab) {
+      activeTab = tab === "my" || tab === "approved" ? tab : "editor";
+      const map = [
+        ["editor", elTabBtnEditor, elPanelEditor],
+        ["my", elTabBtnMy, elPanelMy],
+        ["approved", elTabBtnApproved, elPanelApproved],
+      ];
+      for (const [id, btn, panel] of map) {
+        const selected = id === activeTab;
+        btn.setAttribute("aria-selected", selected ? "true" : "false");
+        panel.hidden = !selected;
+      }
+    }
+
+    function renderModsList() {
+      const query = elSearch.value || "";
+      const filtered = filterModsList(modsData, query);
+      elList.replaceChildren();
+
+      if (filtered.length === 0) {
+        const emptyEl = document.createElement("div");
+        emptyEl.className = "empty-state-box";
+        emptyEl.textContent = "Моды по запросу не найдены";
+        elList.appendChild(emptyEl);
+        updateStatusCounter(0);
+        return;
+      }
+
+      for (const mod of filtered) {
+        const row = document.createElement("div");
+        row.className = "mod-item";
+
+        const infoBtn = document.createElement("button");
+        infoBtn.type = "button";
+        infoBtn.className = "mod-info";
+        infoBtn.setAttribute("aria-label", `Редактировать мод ${mod.title}`);
+        infoBtn.title = "Открыть в редакторе кода";
+        infoBtn.addEventListener("click", () => openModEditor(mod.filename));
+
+        const titleRow = document.createElement("div");
+        titleRow.className = "mod-title-row";
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "mod-title";
+        titleSpan.textContent = mod.title;
+
+        const fileMeta = document.createElement("span");
+        fileMeta.className = "meta";
+        fileMeta.textContent = `${mod.filename} · ${mod.builtIn ? "Встроенный" : "Пользовательский"}`;
+
+        titleRow.append(titleSpan, fileMeta);
+
+        const descSpan = document.createElement("span");
+        descSpan.className = "mod-desc";
+        descSpan.textContent = mod.desc;
+
+        infoBtn.append(titleRow, descSpan);
+
+        const controls = document.createElement("div");
+        controls.className = "mod-controls";
+
+        const submitModBtn = document.createElement("button");
+        submitModBtn.type = "button";
+        submitModBtn.className = "btn btn-secondary btn-sm";
+        submitModBtn.textContent = "Анкета";
+        submitModBtn.setAttribute("aria-label", `Создать анкету для мода ${mod.title}`);
+        submitModBtn.addEventListener("click", () => openModerationSubmitModalFromMod(mod));
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary btn-sm";
+        editBtn.textContent = "Код";
+        editBtn.setAttribute("aria-label", `Открыть код мода ${mod.title}`);
+        editBtn.addEventListener("click", () => openModEditor(mod.filename));
+
+        const switchLabel = document.createElement("label");
+        switchLabel.className = "switch";
+        switchLabel.setAttribute("aria-label", `Переключить мод ${mod.title}`);
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = Boolean(mod.enabled);
+        checkbox.addEventListener("change", () => {
+          mod.enabled = checkbox.checked;
+          saveModsToStorage();
+          updateStatusCounter(filtered.length);
+        });
+
+        const slider = document.createElement("span");
+        slider.className = "slider";
+        switchLabel.append(checkbox, slider);
+
+        controls.append(submitModBtn, editBtn, switchLabel);
+        row.append(infoBtn, controls);
+        elList.appendChild(row);
+      }
+
+      updateStatusCounter(filtered.length);
+    }
+
+    function loadSubmissionIntoEditor(sub) {
+      const existing = modsData.find((m) => m.filename === sub.filename);
+      const gameCode = buildGameReadyModFile(sub);
+      if (existing) {
+        existing.code = gameCode;
+        existing.title = sub.title;
+        existing.desc = sub.description;
+        existing.enabled = true;
+      } else {
+        modsData.push({
+          filename: sub.filename,
+          title: sub.title,
+          desc: sub.description,
+          enabled: true,
+          builtIn: false,
+          code: gameCode,
+        });
+      }
+      saveModsToStorage();
+      renderModsList();
+      setActiveTab("editor");
+    }
+
+    function createSubmissionCardRow(sub, mode) {
+      const row = document.createElement("div");
+      row.className = "mod-item";
+
+      const left = document.createElement("div");
+      left.style.cssText = "display:flex; flex-direction:column; gap:4px; flex:1; min-width:0;";
+
+      const titleRow = document.createElement("div");
+      titleRow.className = "mod-title-row";
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "mod-title";
+      titleSpan.style.textDecoration = "none";
+      titleSpan.textContent = sub.title;
+
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "meta";
+      const hookInfo = Array.isArray(sub.hooks) && sub.hooks.length ? ` · ${sub.hooks.join(", ")}` : "";
+      metaSpan.textContent = `${sub.filename} · ${sub.authorName} · v${sub.version} · ${getCategoryLabel(sub.category)}${hookInfo}`;
+
+      const statusSpan = document.createElement("span");
+      statusSpan.className = `status-line status-${sub.status || "pending"}`;
+      statusSpan.textContent = `Статус: ${getStatusLabel(sub.status)}`;
+
+      titleRow.append(titleSpan, metaSpan, statusSpan);
+
+      const descSpan = document.createElement("span");
+      descSpan.className = "mod-desc";
+      descSpan.textContent = sub.description;
+
+      left.append(titleRow, descSpan);
+
+      if (sub.reviewComment) {
+        const note = document.createElement("div");
+        note.className = "mod-note-box";
+        note.textContent = `Заметка: ${sub.reviewComment}`;
+        left.appendChild(note);
+      } else if (sub.moderatorNote) {
+        const note = document.createElement("div");
+        note.className = "mod-note-box";
+        note.textContent = `Примечание автора: ${sub.moderatorNote}`;
+        left.appendChild(note);
+      }
+
+      const controls = document.createElement("div");
+      controls.className = "mod-controls";
+
+      if (mode === "my") {
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary btn-sm";
+        editBtn.textContent = "Изменить";
+        editBtn.addEventListener("click", () => openModerationEditSubmission(sub));
+
+        const reviewBtn = document.createElement("button");
+        reviewBtn.type = "button";
+        reviewBtn.className = "btn btn-primary btn-sm";
+        reviewBtn.textContent = "Проверка / В каталог";
+        reviewBtn.addEventListener("click", () => openModeratorReviewModal(sub));
+
+        const toEditorBtn = document.createElement("button");
+        toEditorBtn.type = "button";
+        toEditorBtn.className = "btn btn-secondary btn-sm";
+        toEditorBtn.textContent = "В редактор";
+        toEditorBtn.addEventListener("click", () => loadSubmissionIntoEditor(sub));
+
+        const dlPyBtn = document.createElement("button");
+        dlPyBtn.type = "button";
+        dlPyBtn.className = "btn btn-secondary btn-sm";
+        dlPyBtn.textContent = "Скачать .py";
+        dlPyBtn.addEventListener("click", () => triggerPyDownload(sub.filename, buildGameReadyModFile(sub)));
+
+        const dlJsonBtn = document.createElement("button");
+        dlJsonBtn.type = "button";
+        dlJsonBtn.className = "btn btn-secondary btn-sm";
+        dlJsonBtn.textContent = "Анкета (.json)";
+        dlJsonBtn.addEventListener("click", () => {
+          const jsonName = String(sub.filename || "mod").replace(/\.py$/i, "") + "_anketa.json";
+          triggerTextDownload(jsonName, buildSubmissionAnketaJson(sub), "application/json;charset=utf-8");
+        });
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn btn-danger btn-sm";
+        deleteBtn.textContent = pendingWithdrawId === sub.id ? "Подтвердить?" : "Удалить";
+        deleteBtn.addEventListener("click", () => {
+          if (pendingWithdrawId !== sub.id) {
+            pendingWithdrawId = sub.id;
+            renderMySubmissions();
+            return;
+          }
+          pendingWithdrawId = null;
+          deleteLocalSubmission(sub.id);
+          refreshSubmissionViews();
+        });
+
+        controls.append(editBtn, reviewBtn, toEditorBtn, dlPyBtn, dlJsonBtn, deleteBtn);
+      } else if (mode === "approved") {
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "btn btn-secondary btn-sm";
+        addBtn.textContent = "Добавить в редактор";
+        addBtn.addEventListener("click", () => loadSubmissionIntoEditor(sub));
+
+        const dlBtn = document.createElement("button");
+        dlBtn.type = "button";
+        dlBtn.className = "btn btn-primary btn-sm";
+        dlBtn.textContent = "Скачать .py для игры";
+        dlBtn.addEventListener("click", () => triggerPyDownload(sub.filename, buildGameReadyModFile(sub)));
+
+        controls.append(addBtn, dlBtn);
+      }
+
+      row.append(left, controls);
+      return row;
+    }
+
+    function renderMySubmissions() {
+      elMyList.replaceChildren();
+      if (mySubmissions.length === 0) {
+        const box = document.createElement("div");
+        box.className = "empty-state-box";
+        const msg = document.createElement("span");
+        msg.textContent = "У вас пока нет созданных анкет модов.";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-primary btn-sm";
+        btn.textContent = "Создать первую анкету";
+        btn.addEventListener("click", () => openModerationSubmitModalFresh());
+        box.append(msg, btn);
+        elMyList.appendChild(box);
+        return;
+      }
+      for (const sub of mySubmissions) {
+        elMyList.appendChild(createSubmissionCardRow(sub, "my"));
+      }
+    }
+
+    function renderApprovedMods() {
+      elApprovedList.replaceChildren();
+      const q = (elApprovedSearch.value || "").toLowerCase().trim();
+      const filtered = q
+        ? approvedMods.filter(
+            (m) =>
+              String(m.title || "").toLowerCase().includes(q) ||
+              String(m.description || "").toLowerCase().includes(q) ||
+              String(m.filename || "").toLowerCase().includes(q) ||
+              String(m.authorName || "").toLowerCase().includes(q)
+          )
+        : approvedMods;
+
+      if (filtered.length === 0) {
+        const box = document.createElement("div");
+        box.className = "empty-state-box";
+        box.textContent = q
+          ? "Моды по запросу не найдены."
+          : "Каталог пуст — создайте анкету мода и опубликуйте её в каталог.";
+        elApprovedList.appendChild(box);
+        return;
+      }
+      for (const sub of filtered) {
+        elApprovedList.appendChild(createSubmissionCardRow(sub, "approved"));
+      }
+    }
+
+    function updateLiveSyntaxBadge(codeText) {
+      const check = validatePythonLikeSyntax(codeText);
+      if (check.valid) {
+        const hookText = check.hooks.length
+          ? `Хуки: ${check.hooks.join(", ")}`
+          : "Хуки не обнаружены (добавьте on_register / on_player_init)";
+        elModalStatus.className = "editor-status valid";
+        elModalStatus.textContent = `Синтаксис OK · ${check.lines} строк · ${hookText}`;
+      } else {
+        elModalStatus.className = "editor-status invalid";
+        elModalStatus.textContent = check.errors[0];
+      }
+      return check;
+    }
+
+    function updateSubmissionDiagnostics() {
+      const check = validateModSubmissionPayload({
+        title: elSubTitle.value,
+        filename: elSubFilename.value,
+        authorName: elSubAuthor.value,
+        category: elSubCategory.value,
+        version: elSubVersion.value,
+        description: elSubDesc.value,
+        moderatorNote: elSubNote.value,
+        code: elSubCode.value,
+      });
+      if (check.valid) {
+        const hookPart = check.normalized.hooks.length
+          ? `Хуки: ${check.normalized.hooks.join(", ")}`
+          : "Метаданные и синтаксис в порядке";
+        const warnPart = check.security.warnings.length ? ` · ${check.security.warnings[0]}` : "";
+        elSubStatus.className = "editor-status valid";
+        elSubStatus.textContent = `Проверка OK · Безопасность OK · ${hookPart}${warnPart}`;
+      } else {
+        elSubStatus.className = "editor-status invalid";
+        elSubStatus.textContent = check.errors[0];
+      }
+      return check;
+    }
+
+    function openModEditor(filename) {
+      const mod = modsData.find((m) => m.filename === filename);
+      if (!mod) return;
+      currentEditingFilename = mod.filename;
+      pendingDeleteConfirm = false;
+      elModalTitle.textContent = `${mod.title} (${mod.filename})`;
+      elModalTextarea.value = mod.code;
+      updateLiveSyntaxBadge(mod.code);
+      if (mod.builtIn) {
+        elDeleteBtn.textContent = "Восстановить оригинал";
+        elDeleteBtn.className = "btn btn-secondary btn-sm";
+      } else {
+        elDeleteBtn.textContent = "Удалить";
+        elDeleteBtn.className = "btn btn-danger btn-sm";
+      }
+      elModModal.classList.add("open");
+      elModalTextarea.focus();
+      elModalTextarea.setSelectionRange(0, 0);
+      elModalTextarea.scrollTop = 0;
+    }
+
+    function closeModModal() {
+      elModModal.classList.remove("open");
+      currentEditingFilename = null;
+      pendingDeleteConfirm = false;
+    }
+
+    function openHelpModal() {
+      elHelpModal.classList.add("open");
+    }
+
+    function closeHelpModal() {
+      elHelpModal.classList.remove("open");
+    }
+
+    function openInstallModal() {
+      elInstallErr.textContent = "";
+      elInstallFilename.value = "";
+      elInstallTextarea.value = "";
+      document.getElementById("mod-file-input").value = "";
+      elInstallModal.classList.add("open");
+      elInstallTextarea.focus();
+    }
+
+    function closeInstallModal() {
+      elInstallModal.classList.remove("open");
+      elInstallErr.textContent = "";
+    }
+
+    function openModerationSubmitModalFresh() {
+      editingSubmissionId = null;
+      elSubModalTitle.textContent = "Создание анкеты мода для DarkVault";
+      elSubTitle.value = "";
+      elSubFilename.value = "";
+      elSubAuthor.value = getLastAuthorName();
+      elSubCategory.value = "gameplay";
+      elSubVersion.value = "1.0";
+      elSubDesc.value = "";
+      elSubNote.value = "";
+      elSubCode.value = `MOD_NAME = "My DarkVault Mod"\nMOD_DESC = "Краткое описание эффекта"\n\ndef on_register(api):\n    api.log("Mod loaded")\n\ndef on_run_start(api, game, player):\n    player.coins += 3\n`;
+      document.getElementById("sub-file-input").value = "";
+      elSubSubmitBtn.textContent = "Сохранить анкету";
+      updateSubmissionDiagnostics();
+      elSubModal.classList.add("open");
+      elSubTitle.focus();
+    }
+
+    function openModerationSubmitModalFromMod(mod) {
+      editingSubmissionId = null;
+      elSubModalTitle.textContent = "Создание анкеты мода для DarkVault";
+      const meta = parseModMetadata(mod.code, mod.filename);
+      elSubTitle.value = mod.title || meta.title || "";
+      elSubFilename.value = sanitizeSubmissionFilename(mod.filename || mod.title);
+      elSubAuthor.value = getLastAuthorName();
+      elSubCategory.value = "gameplay";
+      elSubVersion.value = "1.0";
+      elSubDesc.value = mod.desc || meta.desc || "";
+      elSubNote.value = "";
+      elSubCode.value = mod.code || "";
+      document.getElementById("sub-file-input").value = "";
+      elSubSubmitBtn.textContent = "Сохранить анкету";
+      updateSubmissionDiagnostics();
+      elSubModal.classList.add("open");
+      elSubTitle.focus();
+    }
+
+    function openModerationEditSubmission(sub) {
+      editingSubmissionId = sub.id;
+      elSubModalTitle.textContent = "Редактирование анкеты мода";
+      elSubTitle.value = sub.title || "";
+      elSubFilename.value = sub.filename || "";
+      elSubAuthor.value = sub.authorName || getLastAuthorName();
+      elSubCategory.value = sub.category || "gameplay";
+      elSubVersion.value = sub.version || "1.0";
+      elSubDesc.value = sub.description || "";
+      elSubNote.value = sub.moderatorNote || "";
+      elSubCode.value = sub.code || "";
+      document.getElementById("sub-file-input").value = "";
+      elSubSubmitBtn.textContent = "Сохранить изменения";
+      updateSubmissionDiagnostics();
+      elSubModal.classList.add("open");
+      elSubTitle.focus();
+    }
+
+    function closeModerationSubmitModal() {
+      elSubModal.classList.remove("open");
+      editingSubmissionId = null;
+    }
+
+    function openModeratorReviewModal(sub) {
+      reviewingSubmissionId = sub.id;
+      elReviewErr.textContent = "";
+      elReviewMeta.textContent = `${sub.title} (${sub.filename}) · Автор: ${sub.authorName} · v${sub.version} · ${getCategoryLabel(sub.category)} · Статус: ${getStatusLabel(sub.status)}`;
+      elReviewDesc.textContent = `Описание: ${sub.description}`;
+      if (sub.moderatorNote) {
+        elReviewAuthorNote.hidden = false;
+        elReviewAuthorNote.textContent = `Примечание автора: ${sub.moderatorNote}`;
+      } else {
+        elReviewAuthorNote.hidden = true;
+      }
+      const sec = inspectModSecurity(sub.code);
+      const syn = validatePythonLikeSyntax(sub.code);
+      if (syn.valid && sec.safe) {
+        elReviewSecurity.className = "editor-status valid";
+        elReviewSecurity.textContent = `Синтаксис OK (${syn.lines} строк) · Безопасность OK · Хуки: ${syn.hooks.join(", ") || "нет"}`;
+      } else {
+        elReviewSecurity.className = "editor-status invalid";
+        elReviewSecurity.textContent = [...syn.errors, ...sec.blockers].join(" · ");
+      }
+      elReviewCode.value = sub.code || "";
+      elReviewComment.value = sub.reviewComment || "";
+      elReviewModal.classList.add("open");
+    }
+
+    function closeModeratorReviewModal() {
+      elReviewModal.classList.remove("open");
+      reviewingSubmissionId = null;
+      elReviewErr.textContent = "";
+    }
+
+    // Wire Tabs
+    elTabBtnEditor.addEventListener("click", () => setActiveTab("editor"));
+    elTabBtnMy.addEventListener("click", () => setActiveTab("my"));
+    elTabBtnApproved.addEventListener("click", () => setActiveTab("approved"));
+    elApprovedSearch.addEventListener("input", renderApprovedMods);
+
+    // Wire Local Mod Editor Events
+    elSearch.addEventListener("input", renderModsList);
+
+    elModalTextarea.addEventListener("input", () => {
+      updateLiveSyntaxBadge(elModalTextarea.value);
+    });
+
+    elModalTextarea.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = elModalTextarea.selectionStart;
+        const end = elModalTextarea.selectionEnd;
+        const val = elModalTextarea.value;
+        elModalTextarea.value = val.slice(0, start) + "    " + val.slice(end);
+        elModalTextarea.selectionStart = elModalTextarea.selectionEnd = start + 4;
+      }
+    });
+
+    document.querySelectorAll("[data-snippet]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-snippet");
+        const snippet = CODE_SNIPPETS[key];
+        if (!snippet) return;
+        const val = elModalTextarea.value;
+        elModalTextarea.value = val.trimEnd()
+          ? val.trimEnd() + "\n\n" + snippet.trimStart()
+          : snippet.trimStart();
+        updateLiveSyntaxBadge(elModalTextarea.value);
+        elModalTextarea.focus();
+      });
+    });
+
+    document.getElementById("btn-save-mod").addEventListener("click", () => {
+      if (!currentEditingFilename) return;
+      const mod = modsData.find((m) => m.filename === currentEditingFilename);
+      if (!mod) return;
+      const newCode = elModalTextarea.value;
+      const check = updateLiveSyntaxBadge(newCode);
+      if (!check.valid) return;
+      const meta = parseModMetadata(newCode, mod.filename);
+      mod.code = newCode;
+      mod.title = meta.title;
+      mod.desc = meta.desc;
+      saveModsToStorage();
+      renderModsList();
+      closeModModal();
+    });
+
+    document.getElementById("btn-download-mod").addEventListener("click", () => {
+      if (!currentEditingFilename) return;
+      triggerPyDownload(currentEditingFilename, elModalTextarea.value);
+    });
+
+    document.getElementById("btn-editor-to-moderation").addEventListener("click", () => {
+      if (!currentEditingFilename) return;
+      const mod = modsData.find((m) => m.filename === currentEditingFilename);
+      if (!mod) return;
+      const draft = { ...mod, code: elModalTextarea.value };
+      closeModModal();
+      openModerationSubmitModalFromMod(draft);
+    });
+
+    elDeleteBtn.addEventListener("click", () => {
+      if (!currentEditingFilename) return;
+      const modIndex = modsData.findIndex((m) => m.filename === currentEditingFilename);
+      if (modIndex === -1) return;
+      const mod = modsData[modIndex];
+      if (mod.builtIn) {
+        const orig = DEFAULT_MODS.find((d) => d.filename === mod.filename);
+        if (orig) {
+          modsData[modIndex] = { ...orig };
+          elModalTextarea.value = orig.code;
+          elModalTitle.textContent = `${orig.title} (${orig.filename})`;
+          updateLiveSyntaxBadge(orig.code);
+          saveModsToStorage();
+          renderModsList();
+        }
+        return;
+      }
+      if (!pendingDeleteConfirm) {
+        pendingDeleteConfirm = true;
+        elDeleteBtn.textContent = "Подтвердить удаление?";
+        return;
+      }
+      modsData.splice(modIndex, 1);
+      saveModsToStorage();
+      renderModsList();
+      closeModModal();
+    });
+
+    document.getElementById("btn-reset-mods").addEventListener("click", () => {
+      modsData = DEFAULT_MODS.map((m) => ({ ...m }));
+      saveModsToStorage();
+      renderModsList();
+    });
+
+    document.getElementById("mod-file-input").addEventListener("change", (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (!elInstallFilename.value.trim()) {
+        elInstallFilename.value = file.name;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        elInstallTextarea.value = String(e.target?.result || "");
+        elInstallErr.textContent = "";
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("btn-submit-install-mod").addEventListener("click", () => {
+      const code = elInstallTextarea.value.trim();
+      if (!code) {
+        elInstallErr.textContent = "Введите или выберите Python-код мода (.py).";
+        return;
+      }
+      const check = validatePythonLikeSyntax(code);
+      if (!check.valid) {
+        elInstallErr.textContent = check.errors[0];
+        return;
+      }
+      const meta = parseModMetadata(code, elInstallFilename.value || "custom_mod.py");
+      const filename = sanitizeModFilename(
+        elInstallFilename.value || meta.title,
+        modsData.map((m) => m.filename)
+      );
+      modsData.push({
+        filename,
+        title: meta.title,
+        desc: meta.desc,
+        enabled: true,
+        builtIn: false,
+        code: elInstallTextarea.value,
+      });
+      saveModsToStorage();
+      renderModsList();
+      closeInstallModal();
+    });
+
+    // Wire Submission Modal Events
+    document.getElementById("btn-open-submit-mod").addEventListener("click", openModerationSubmitModalFresh);
+    document.getElementById("btn-my-new-submission").addEventListener("click", openModerationSubmitModalFresh);
+    document.getElementById("btn-close-sub-modal").addEventListener("click", closeModerationSubmitModal);
+    document.getElementById("btn-cancel-sub-modal").addEventListener("click", closeModerationSubmitModal);
+
+    for (const field of [elSubTitle, elSubFilename, elSubAuthor, elSubCategory, elSubVersion, elSubDesc, elSubNote, elSubCode]) {
+      field.addEventListener("input", updateSubmissionDiagnostics);
+    }
+
+    elSubCode.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = elSubCode.selectionStart;
+        const end = elSubCode.selectionEnd;
+        const val = elSubCode.value;
+        elSubCode.value = val.slice(0, start) + "    " + val.slice(end);
+        elSubCode.selectionStart = elSubCode.selectionEnd = start + 4;
+      }
+    });
+
+    document.getElementById("sub-file-input").addEventListener("change", (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (!elSubFilename.value.trim()) {
+        elSubFilename.value = sanitizeSubmissionFilename(file.name);
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = String(e.target?.result || "");
+        elSubCode.value = text;
+        const meta = parseModMetadata(text, file.name);
+        if (!elSubTitle.value.trim()) elSubTitle.value = meta.title;
+        if (!elSubDesc.value.trim()) elSubDesc.value = meta.desc;
+        updateSubmissionDiagnostics();
+      };
+      reader.readAsText(file);
+    });
+
+    elSubSubmitBtn.addEventListener("click", () => {
+      const check = updateSubmissionDiagnostics();
+      if (!check.valid) return;
+      if (editingSubmissionId) {
+        updateLocalSubmission(editingSubmissionId, check.normalized);
+      } else {
+        createLocalSubmission(check.normalized);
+      }
+      refreshSubmissionViews();
+      closeModerationSubmitModal();
+      setActiveTab("my");
+    });
+
+    // Wire Local Review & Publish Modal Events
+    document.getElementById("btn-close-review-modal").addEventListener("click", closeModeratorReviewModal);
+    document.getElementById("btn-review-download").addEventListener("click", () => {
+      const sub = mySubmissions.find((s) => s.id === reviewingSubmissionId);
+      if (!sub) return;
+      triggerPyDownload(sub.filename, buildGameReadyModFile(sub));
+    });
+
+    function submitLocalReviewDecision(status) {
+      if (!reviewingSubmissionId) return;
+      elReviewErr.textContent = "";
+      const updated = setLocalSubmissionStatus(reviewingSubmissionId, status, elReviewComment.value);
+      if (!updated) {
+        elReviewErr.textContent = "Анкета не найдена.";
+        return;
+      }
+      refreshSubmissionViews();
+      closeModeratorReviewModal();
+    }
+
+    document.getElementById("btn-review-approve").addEventListener("click", () => submitLocalReviewDecision("approved"));
+    document.getElementById("btn-review-changes").addEventListener("click", () => submitLocalReviewDecision("changes_requested"));
+    document.getElementById("btn-review-reject").addEventListener("click", () => submitLocalReviewDecision("rejected"));
+
+    document.getElementById("btn-open-help").addEventListener("click", openHelpModal);
+    document.getElementById("btn-install-mod").addEventListener("click", openInstallModal);
+    document.getElementById("btn-close-mod-modal").addEventListener("click", closeModModal);
+    document.getElementById("btn-cancel-mod-modal").addEventListener("click", closeModModal);
+    document.getElementById("btn-close-help-modal").addEventListener("click", closeHelpModal);
+    document.getElementById("btn-close-help-footer").addEventListener("click", closeHelpModal);
+    document.getElementById("btn-close-install-modal").addEventListener("click", closeInstallModal);
+    document.getElementById("btn-cancel-install-modal").addEventListener("click", closeInstallModal);
+
+    for (const [overlay, closer] of [
+      [elModModal, closeModModal],
+      [elHelpModal, closeHelpModal],
+      [elInstallModal, closeInstallModal],
+      [elSubModal, closeModerationSubmitModal],
+      [elReviewModal, closeModeratorReviewModal],
+    ]) {
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) closer();
+      });
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (elModModal.classList.contains("open")) closeModModal();
+        if (elHelpModal.classList.contains("open")) closeHelpModal();
+        if (elInstallModal.classList.contains("open")) closeInstallModal();
+        if (elSubModal.classList.contains("open")) closeModerationSubmitModal();
+        if (elReviewModal.classList.contains("open")) closeModeratorReviewModal();
+      }
+    });
+
+    // Hydrate local editor mods & local anketas from localStorage
+    try {
+      const savedRaw = localStorage.getItem(STORAGE_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        modsData = mergeStoredMods(parsed, DEFAULT_MODS);
+      }
+    } catch (_) {}
+    renderModsList();
+    refreshSubmissionViews();
+  </script>
+</body>
+</html>

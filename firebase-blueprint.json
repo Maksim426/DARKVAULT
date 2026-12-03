@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly isolated author profile storing display nickname and non-self-assigned role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["author", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "ModSubmission": {
+      "title": "ModSubmission",
+      "description": "A user-submitted Python mod queued for moderator review before inclusion in DarkVault.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,58}\\.py$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["item", "hero", "gameplay", "balance", "coop", "other"]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "description": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 400
+        },
+        "moderatorNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "code": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 65000
+        },
+        "hooks": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "changes_requested", "approved", "rejected"]
+        },
+        "reviewComment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorUid",
+        "authorName",
+        "title",
+        "filename",
+        "category",
+        "version",
+        "description",
+        "moderatorNote",
+        "code",
+        "hooks",
+        "status",
+        "reviewComment",
+        "reviewedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile document restricted to owner or admin."
+    },
+    "/mod_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ModSubmission" },
+      "description": "Community mod submissions queued for moderation; approved mods are readable globally, while pending/rejected submissions are visible only to author and moderators."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Moderator lookup collection managed out-of-band; readable only by owner or existing admin."
+    }
+  }
+}
