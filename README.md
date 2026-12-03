@@ -12,12 +12,23 @@
 ![Linux](https://img.shields.io/badge/Linux-AppImage%20%7C%20.deb%20%7C%20.sh%20%7C%20Bin-111111?style=for-the-badge&logo=linux&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-.APK%20%2B%20Touch-111111?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Lang-RU%20%2F%20EN-111111?style=for-the-badge)
+[![Website](https://img.shields.io/badge/Website-darkvault--1.ai.studio-111111?style=for-the-badge)](https://darkvault-1.ai.studio/)
 
-[🪟 Windows (.exe)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.exe) • [🐧 Linux AppImage](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-x86_64.AppImage) • [📦 Linux .deb](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.deb) • [⚙️ Setup.sh](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault_Setup.sh) • [📱 Android (.apk)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk) • [Все релизы](https://github.com/Maksim426/DARKVAULT/releases/latest)
+[🌐 Сайт проекта (darkvault-1.ai.studio)](https://darkvault-1.ai.studio/) • [🪟 Windows (.exe)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.exe) • [🐧 Linux AppImage](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault-x86_64.AppImage) • [📦 Linux .deb](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.deb) • [⚙️ Setup.sh](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault_Setup.sh) • [📱 Android (.apk)](https://github.com/Maksim426/DARKVAULT/releases/latest/download/DarkVault.apk) • [Все релизы](https://github.com/Maksim426/DARKVAULT/releases/latest)
 
-[Windows](#-windows-installer) • [Linux](#-linux-installer) • [Android (.APK)](#-android-installer-apk--сенсорное-управление) • [Запуск из исходников](#-запуск-из-исходников) • [Управление](#-управление) • [Структура](#-структура-репозитория)
+[Веб-портал](#-официальный-сайт-и-портал-модов) • [Windows](#-windows-installer) • [Linux](#-linux-installer) • [Android (.APK)](#-android-installer-apk--сенсорное-управление) • [Запуск из исходников](#-запуск-из-исходников) • [Управление](#-управление) • [Структура](#-структура-репозитория)
 
 </div>
+
+---
+
+## 🌐 Официальный сайт и портал модов
+
+**Сайт проекта:** **[https://darkvault-1.ai.studio/](https://darkvault-1.ai.studio/)**
+
+- **Загрузка актуальных версий** — прямые ссылки на `DarkVault.apk` (Android), `DarkVault.exe` (Windows) и пакеты Linux (`AppImage`, `.deb`, `Setup.sh`, `.tar.gz`, бинарник).
+- **Редактор кода модов (`.py`)** — редактирование встроенных и пользовательских скриптов прямо в браузере с шаблонами артефактов, героев и хуков комнат, плюс проверка синтаксиса.
+- **Анкеты модов и каталог** — создание анкет модов локально в браузере без входа, проверка кода, публикация в каталог и экспорт готовых файлов `.py` и анкет `.json`.
 
 ---
 
@@ -193,7 +204,8 @@ python main.py
 │   └── requirements.txt                 # Зависимости (pygame, Pillow)
 ├── .github/workflows/
 │   └── build-installers.yml             # Автосборка и публикация в Releases (Windows, Linux, Android)
+├── index.html                           # Официальный веб-портал и редактор модов (https://darkvault-1.ai.studio/)
 ├── preview.jpg                          # Обложка проекта
 ├── README.md                            # Описание проекта
-└── LICENSE                             # Лицензия 
+└── LICENSE                              # Лицензия
 ```

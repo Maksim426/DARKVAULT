@@ -254,9 +254,15 @@ test('index.html has zero Firebase runtime imports and Vite LICENSE middleware i
   assert.equal(/firebase/i.test(html), false, 'index.html should have zero Firebase references');
   assert.ok(html.includes('web_local_moderation.mjs'), 'index.html should import web_local_moderation.mjs');
 
+  assert.ok(html.includes('https://darkvault-1.ai.studio/'), 'index.html should reference canonical site URL');
+
+  const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(readme.includes('https://darkvault-1.ai.studio/'), 'README.md should include official website URL');
+
   const viteCfg = fs.readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
   assert.ok(viteCfg.includes('/LICENSE'), 'vite.config.ts should serve /LICENSE cleanly');
   assert.ok(viteCfg.includes('configureServer'), 'vite.config.ts should register dev middleware');
+  assert.ok(viteCfg.includes('allowedHosts: true'), 'vite.config.ts should allow custom and preview hosts');
 });
 
 
