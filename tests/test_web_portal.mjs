@@ -269,6 +269,10 @@ test('index.html has zero Firebase runtime imports and Vite LICENSE middleware i
   assert.ok(viteCfg.includes('/LICENSE'), 'vite.config.ts should serve /LICENSE cleanly');
   assert.ok(viteCfg.includes('configureServer'), 'vite.config.ts should register dev middleware');
   assert.ok(viteCfg.includes('allowedHosts: true'), 'vite.config.ts should allow custom and preview hosts');
+
+  assert.ok(html.includes('tab-btn-bots'), 'index.html should include Bots & Support tab');
+  assert.ok(html.includes('panel-bots'), 'index.html should include Bots & Support panel');
+  assert.ok(html.includes('/api/support'), 'index.html should connect support form to /api/support');
 });
 
 

@@ -1,0 +1,757 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { DEFAULT_MODS, parseModMetadata, validatePythonLikeSyntax } from "./web_mod_editor.mjs";
+import {
+  SUBMISSION_LIMITS,
+  sanitizeSubmissionFilename,
+  validateModSubmissionPayload,
+  buildGameReadyModFile,
+  getCategoryLabel,
+  getStatusLabel,
+  generateSubmissionId,
+} from "./web_mod_moderation.mjs";
+
+const COMMUNITY_SEED_FILENAMES = new Set([
+  "abyss_vortex_pack.py",
+  "coop_sync_blessings.py",
+  "stealth_phantom_challenge.py",
+]);
+
+export const MAX_BOT_DOC_BYTES = 64 * 1024;
+export const SUPPORT_TICKET_PATTERN = /^DV-[A-F0-9]{8}$/;
+
+function createSeededMods() {
+  return DEFAULT_MODS.filter((m) => COMMUNITY_SEED_FILENAMES.has(m.filename)).map((m) => {
+    const syn = validatePythonLikeSyntax(m.code);
+    const verMatch = m.code.match(/["']version["']\s*:\s*["']([^"'\n]+)["']/);
+    const authorMatch = m.code.match(/["']author["']\s*:\s*["']([^"'\n]+)["']/);
+    return {
+      id: `seed_${m.filename.replace(/\.py$/i, "")}`,
+      authorName: authorMatch ? authorMatch[1] : "DarkVault",
+      title: m.title,
+      filename: m.filename,
+      category: m.filename.includes("coop") ? "coop" : "gameplay",
+      version: verMatch ? verMatch[1] : "1.0",
+      description: m.desc,
+      moderatorNote: "",
+      code: m.code,
+      hooks: syn.hooks,
+      status: "approved",
+      source: "seed",
+      sourceUserId: "darkvault_official",
+      reviewComment: "",
+      createdAtMs: 1,
+      updatedAtMs: 1,
+      downloads: 0,
+      isSeed: true,
+    };
+  });
+}
+
+export function resolveSafeDbPath(dataDir = path.resolve("data")) {
+  const baseDir = path.resolve(dataDir);
+  const target = path.resolve(baseDir, "darkvault_bot_db.json");
+  if (!target.startsWith(baseDir + path.sep)) {
+    throw new Error("Unsafe database path");
+  }
+  return { baseDir, dbPath: target };
+}
+
+export function createBotStore(dataDir = path.resolve("data")) {
+  const { baseDir, dbPath } = resolveSafeDbPath(dataDir);
+
+  function loadState() {
+    let parsed = null;
+    try {
+      if (fs.existsSync(dbPath)) {
+        const raw = fs.readFileSync(dbPath, "utf8");
+        parsed = JSON.parse(raw);
+      }
+    } catch (_) {
+      parsed = null;
+    }
+
+    const existingMods = Array.isArray(parsed?.mods) ? parsed.mods : [];
+    const seenIds = new Set(existingMods.map((m) => String(m?.id || "")));
+    const seeded = createSeededMods().filter((s) => !seenIds.has(s.id));
+    const mods = [...existingMods, ...seeded].filter(
+      (m) => m && typeof m === "object" && typeof m.id === "string" && typeof m.code === "string"
+    );
+    const tickets = Array.isArray(parsed?.tickets)
+      ? parsed.tickets.filter((t) => t && typeof t === "object" && typeof t.id === "string")
+      : [];
+    const sessions =
+      parsed?.sessions && typeof parsed.sessions === "object" && !Array.isArray(parsed.sessions)
+        ? parsed.sessions
+        : {};
+
+    return { mods, tickets, sessions };
+  }
+
+  function saveState(state) {
+    fs.mkdirSync(baseDir, { recursive: true });
+    const tmpPath = path.resolve(baseDir, `darkvault_bot_db.${process.pid}.${Date.now()}.tmp`);
+    if (!tmpPath.startsWith(baseDir + path.sep)) {
+      throw new Error("Unsafe temp database path");
+    }
+    const payload = JSON.stringify(
+      {
+        mods: Array.isArray(state.mods) ? state.mods : [],
+        tickets: Array.isArray(state.tickets) ? state.tickets : [],
+        sessions: state.sessions && typeof state.sessions === "object" ? state.sessions : {},
+      },
+      null,
+      2
+    );
+    fs.writeFileSync(tmpPath, payload, "utf8");
+    fs.renameSync(tmpPath, dbPath);
+  }
+
+  function listMods({ status = "approved", query = "" } = {}) {
+    const state = loadState();
+    const q = String(query || "").trim().toLowerCase();
+    return state.mods
+      .filter((m) => (status === "all" ? true : m.status === status))
+      .filter((m) => {
+        if (!q) return true;
+        return (
+          String(m.title || "").toLowerCase().includes(q) ||
+          String(m.filename || "").toLowerCase().includes(q) ||
+          String(m.description || "").toLowerCase().includes(q) ||
+          String(m.authorName || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (b.updatedAtMs || b.createdAtMs || 0) - (a.updatedAtMs || a.createdAtMs || 0));
+  }
+
+  function getModByIdOrFilename(idOrName) {
+    const key = String(idOrName || "").trim().toLowerCase();
+    if (!key) return null;
+    const state = loadState();
+    return (
+      state.mods.find(
+        (m) => String(m.id || "").toLowerCase() === key || String(m.filename || "").toLowerCase() === key
+      ) || null
+    );
+  }
+
+  function recordDownload(modId) {
+    const state = loadState();
+    let found = null;
+    state.mods = state.mods.map((m) => {
+      if (m.id !== modId) return m;
+      found = { ...m, downloads: (Number(m.downloads) || 0) + 1 };
+      return found;
+    });
+    if (found) saveState(state);
+    return found;
+  }
+
+  function publishMod(rawInput, meta = {}) {
+    const check = validateModSubmissionPayload(rawInput);
+    if (!check.valid) {
+      return { ok: false, errors: check.errors };
+    }
+    const state = loadState();
+    const now = Date.now();
+    const requireModeration = String(meta.requireModeration ?? process.env.BOT_REQUIRE_MODERATION ?? "false").toLowerCase() === "true";
+    const status = meta.forceStatus || (requireModeration ? "pending" : "approved");
+    const norm = check.normalized;
+
+    const existingIdx = state.mods.findIndex(
+      (m) => !m.isSeed && String(m.filename || "").toLowerCase() === norm.filename.toLowerCase()
+    );
+
+    const record = {
+      id: existingIdx >= 0 ? state.mods[existingIdx].id : generateSubmissionId(norm.filename),
+      title: norm.title,
+      filename: norm.filename,
+      authorName: norm.authorName,
+      category: norm.category,
+      version: norm.version,
+      description: norm.description,
+      moderatorNote: norm.moderatorNote || "",
+      code: norm.code,
+      hooks: norm.hooks,
+      status,
+      source: String(meta.source || "web"),
+      sourceUserId: String(meta.sourceUserId || ""),
+      sourceChatId: String(meta.sourceChatId || ""),
+      reviewComment: existingIdx >= 0 ? state.mods[existingIdx].reviewComment || "" : "",
+      createdAtMs: existingIdx >= 0 ? state.mods[existingIdx].createdAtMs || now : now,
+      updatedAtMs: now,
+      downloads: existingIdx >= 0 ? Number(state.mods[existingIdx].downloads) || 0 : 0,
+      isSeed: false,
+    };
+
+    if (existingIdx >= 0) {
+      state.mods[existingIdx] = record;
+    } else {
+      state.mods.unshift(record);
+    }
+    saveState(state);
+    return { ok: true, mod: record };
+  }
+
+  function setModStatus(modId, status, reviewComment = "") {
+    if (!["pending", "approved", "changes_requested", "rejected"].includes(status)) {
+      return null;
+    }
+    const state = loadState();
+    let updated = null;
+    state.mods = state.mods.map((m) => {
+      if (m.id !== modId) return m;
+      updated = {
+        ...m,
+        status,
+        reviewComment: String(reviewComment || "").trim().slice(0, SUBMISSION_LIMITS.reviewComment.max),
+        updatedAtMs: Date.now(),
+      };
+      return updated;
+    });
+    if (updated) saveState(state);
+    return updated;
+  }
+
+  function createSupportTicket({ platform = "web", userId = "", chatId = "", userName = "Игрок", subject = "Обращение в поддержку", message = "" }) {
+    const cleanName = String(userName || "").trim().slice(0, 60) || "Игрок";
+    const cleanSubject = String(subject || "").trim().slice(0, 100) || "Поддержка DarkVault";
+    const cleanMessage = String(message || "").trim().slice(0, 1500);
+    if (cleanMessage.length < 5) {
+      return { ok: false, error: "Опишите проблему или вопрос (минимум 5 символов)." };
+    }
+    const now = Date.now();
+    const ticketId = `DV-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    const ticket = {
+      id: ticketId,
+      platform: ["telegram", "vk", "web"].includes(platform) ? platform : "web",
+      userId: String(userId || "").slice(0, 80),
+      chatId: String(chatId || "").slice(0, 80),
+      userName: cleanName,
+      subject: cleanSubject,
+      message: cleanMessage,
+      status: "open",
+      replyText: "",
+      repliedBy: "",
+      repliedAtMs: 0,
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+    const state = loadState();
+    state.tickets.unshift(ticket);
+    if (state.tickets.length > 500) {
+      state.tickets = state.tickets.slice(0, 500);
+    }
+    saveState(state);
+    return { ok: true, ticket };
+  }
+
+  function getSupportTicket(ticketId) {
+    const key = String(ticketId || "").trim().toUpperCase();
+    if (!SUPPORT_TICKET_PATTERN.test(key)) return null;
+    const state = loadState();
+    return state.tickets.find((t) => t.id === key) || null;
+  }
+
+  function listOpenSupportTickets() {
+    const state = loadState();
+    return state.tickets.filter((t) => t.status === "open");
+  }
+
+  function replySupportTicket(ticketId, replyText, repliedBy = "Администратор") {
+    const key = String(ticketId || "").trim().toUpperCase();
+    const cleanReply = String(replyText || "").trim().slice(0, 1500);
+    if (!SUPPORT_TICKET_PATTERN.test(key) || !cleanReply) return null;
+    const state = loadState();
+    let updated = null;
+    const now = Date.now();
+    state.tickets = state.tickets.map((t) => {
+      if (t.id !== key) return t;
+      updated = {
+        ...t,
+        status: "answered",
+        replyText: cleanReply,
+        repliedBy: String(repliedBy || "Администратор").slice(0, 60),
+        repliedAtMs: now,
+        updatedAtMs: now,
+      };
+      return updated;
+    });
+    if (updated) saveState(state);
+    return updated;
+  }
+
+  function getSession(platform, userId) {
+    const state = loadState();
+    const key = `${platform}:${userId}`;
+    return state.sessions[key] || { step: "idle", draft: {} };
+  }
+
+  function setSession(platform, userId, session) {
+    const state = loadState();
+    const key = `${platform}:${userId}`;
+    if (!session || session.step === "idle") {
+      delete state.sessions[key];
+    } else {
+      state.sessions[key] = {
+        step: session.step,
+        draft: session.draft || {},
+        updatedAtMs: Date.now(),
+      };
+    }
+    saveState(state);
+  }
+
+  return {
+    dbPath,
+    listMods,
+    getModByIdOrFilename,
+    recordDownload,
+    publishMod,
+    setModStatus,
+    createSupportTicket,
+    getSupportTicket,
+    listOpenSupportTickets,
+    replySupportTicket,
+    getSession,
+    setSession,
+  };
+}
+
+export function isValidVkDocUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ""));
+    if (parsed.protocol !== "https:") return false;
+    return /^(?:[a-z0-9-]+\.)?(?:vk\.com|userapi\.com|vkuser\.net)$/i.test(parsed.hostname);
+  } catch (_) {
+    return false;
+  }
+}
+
+export function isBotAdmin(platform, userId, chatId, env = process.env) {
+  const uid = String(userId || "").trim();
+  const cid = String(chatId || "").trim();
+  if (platform === "telegram") {
+    const admins = String(env.TELEGRAM_ADMIN_CHAT_ID || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return admins.some((id) => id === uid || id === cid);
+  }
+  if (platform === "vk") {
+    const admins = String(env.VK_ADMIN_USER_ID || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return admins.some((id) => id === uid || id === cid);
+  }
+  return false;
+}
+
+export function formatModCatalogMessage(mods, query = "") {
+  if (!mods.length) {
+    return query
+      ? `По запросу «${query}» моды не найдены.`
+      : "Каталог модов пока пуст. Отправьте /publish, чтобы добавить первый мод!";
+  }
+  const lines = [
+    query ? `🔎 Моды по запросу «${query}»:` : `📦 Каталог модов DarkVault (${mods.length}):`,
+    "",
+  ];
+  for (const mod of mods.slice(0, 8)) {
+    lines.push(`• ${mod.title} (${mod.filename}) — v${mod.version}`);
+    lines.push(`  Автор: ${mod.authorName} · ${getCategoryLabel(mod.category)} · Скачиваний: ${mod.downloads || 0}`);
+    lines.push(`  ${mod.description}`);
+    lines.push(`  Скачать: /download ${mod.filename}`);
+  }
+  return lines.join("\n");
+}
+
+export function handleIncomingBotUpdate(store, update, env = process.env) {
+  const platform = update.platform === "vk" ? "vk" : "telegram";
+  const userId = String(update.userId || "");
+  const chatId = String(update.chatId || userId);
+  const userName = String(update.userName || "Игрок").trim() || "Игрок";
+  const text = String(update.text || "").trim();
+  const callbackData = String(update.callbackData || "").trim();
+  const doc = update.document || null; // { filename, code }
+  const adminUser = isBotAdmin(platform, userId, chatId, env);
+
+  const siteUrl = "https://darkvault-1.ai.studio/";
+  const responses = []; // { chatId, text, keyboard?, document?: { filename, content }, replyToPlatform? }
+  const adminAlerts = []; // { text, modId?, ticketId? }
+
+  const mainKeyboard = {
+    type: "main",
+    buttons: [
+      { label: "📦 Каталог модов", action: "cmd:mods" },
+      { label: "📤 Опубликовать мод", action: "cmd:publish" },
+      { label: "🆘 Поддержка", action: "cmd:support" },
+      { label: "🌐 Сайт DarkVault", url: siteUrl },
+    ],
+  };
+
+  function reply(msgText, extra = {}) {
+    responses.push({ chatId, text: msgText, ...extra });
+  }
+
+  function normalizeCommand(raw) {
+    const low = raw.toLowerCase();
+    if (raw === "/start" || raw === "/menu" || low === "начать" || low === "меню" || callbackData === "cmd:menu") {
+      return "menu";
+    }
+    if (raw === "/cancel" || low === "отмена" || callbackData === "cmd:cancel") {
+      return "cancel";
+    }
+    if (raw.startsWith("/mods") || raw.startsWith("/catalog") || low === "каталог" || low === "📦 каталог модов" || callbackData === "cmd:mods") {
+      return "mods";
+    }
+    if (raw.startsWith("/download") || low.startsWith("скачать ") || callbackData.startsWith("dl:")) {
+      return "download";
+    }
+    if (raw === "/publish" || low === "опубликовать" || low === "📤 опубликовать мод" || callbackData === "cmd:publish") {
+      return "publish";
+    }
+    if (raw.startsWith("/support") || low === "поддержка" || low === "🆘 поддержка" || callbackData === "cmd:support") {
+      return "support";
+    }
+    if (raw.startsWith("/ticket")) {
+      return "ticket";
+    }
+    if (raw.startsWith("/reply")) {
+      return "admin_reply";
+    }
+    if (raw.startsWith("/approve") || callbackData.startsWith("adm_approve:")) {
+      return "admin_approve";
+    }
+    if (raw.startsWith("/reject") || callbackData.startsWith("adm_reject:")) {
+      return "admin_reject";
+    }
+    if (raw === "/pending" || raw === "/tickets") {
+      return raw.slice(1);
+    }
+    return null;
+  }
+
+  const cmd = normalizeCommand(text);
+
+  if (cmd === "cancel") {
+    store.setSession(platform, userId, { step: "idle" });
+    reply("Текущее действие отменено. Возвращаю главное меню.", { keyboard: mainKeyboard });
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "menu") {
+    store.setSession(platform, userId, { step: "idle" });
+    reply(
+      `🕯️ DarkVault Bot (${platform === "telegram" ? "Telegram" : "ВКонтакте"})\n\n` +
+        `Доступные команды:\n` +
+        `• /mods [поиск] — каталог модов и скачивание .py\n` +
+        `• /download <файл.py> — скачать мод для папки community_mods/\n` +
+        `• /publish — опубликовать свой мод (.py файл или код)\n` +
+        `• /support <сообщение> — написать в поддержку\n` +
+        `• /ticket <DV-...> — проверить ответ по обращению\n` +
+        (adminUser ? `\nАдмин-команды: /pending · /tickets · /reply <DV-...> <текст> · /approve <id> · /reject <id>` : "") +
+        `\n\nПортал и веб-редактор: ${siteUrl}`,
+      { keyboard: mainKeyboard }
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "mods") {
+    store.setSession(platform, userId, { step: "idle" });
+    const query = text.replace(/^\/(mods|catalog)\s*/i, "").replace(/^(каталог|📦 каталог модов)\s*/i, "").trim();
+    const mods = store.listMods({ status: "approved", query });
+    const modButtons = mods.slice(0, 6).map((m) => ({
+      label: `⬇️ ${m.title} (${m.filename})`,
+      action: `dl:${m.id}`,
+    }));
+    reply(formatModCatalogMessage(mods, query), {
+      keyboard: modButtons.length ? { type: "mods", buttons: modButtons } : mainKeyboard,
+    });
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "download") {
+    const target = callbackData.startsWith("dl:")
+      ? callbackData.slice(3).trim()
+      : text.replace(/^\/download\s*/i, "").replace(/^скачать\s*/i, "").trim();
+    if (!target) {
+      reply("Укажите имя файла или ID мода, например: /download abyss_vortex_pack.py");
+      return { responses, adminAlerts };
+    }
+    const mod = store.getModByIdOrFilename(target);
+    if (!mod || mod.status !== "approved") {
+      reply(`Мод «${target}» не найден в одобренном каталоге. Посмотрите список через /mods.`);
+      return { responses, adminAlerts };
+    }
+    store.recordDownload(mod.id);
+    const pyContent = buildGameReadyModFile(mod);
+    reply(
+      `📦 ${mod.title} (v${mod.version})\nАвтор: ${mod.authorName}\n${mod.description}\n\nСкопируйте файл в папку GAME/community_mods/ или GAME/mods/ и включите его в меню модов игры.`,
+      { document: { filename: mod.filename, content: pyContent }, keyboard: mainKeyboard }
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "publish") {
+    store.setSession(platform, userId, { step: "await_mod_title", draft: {} });
+    reply(
+      `📤 Публикация мода в DarkVault (шаг 1 из 3)\n\nВведите название мода (от 3 до 80 символов).\nДля отмены напишите /cancel.`
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "support") {
+    const inlineMsg = text.replace(/^\/support\s*/i, "").replace(/^(поддержка|🆘 поддержка)\s*/i, "").trim();
+    if (inlineMsg.length >= 5) {
+      const created = store.createSupportTicket({
+        platform,
+        userId,
+        chatId,
+        userName,
+        subject: `Обращение из ${platform === "telegram" ? "Telegram" : "ВК"}`,
+        message: inlineMsg,
+      });
+      if (!created.ok) {
+        reply(created.error);
+        return { responses, adminAlerts };
+      }
+      store.setSession(platform, userId, { step: "idle" });
+      reply(
+        `✅ Обращение ${created.ticket.id} зарегистрировано!\nРазработчик получил сообщение. Вы также можете проверить статус командой:\n/ticket ${created.ticket.id}`,
+        { keyboard: mainKeyboard }
+      );
+      adminAlerts.push({
+        ticketId: created.ticket.id,
+        text: `🆘 Новое обращение ${created.ticket.id} (${platform.toUpperCase()}) от ${userName}:\n${created.ticket.message}\n\nОтветить: /reply ${created.ticket.id} <ваш ответ>`,
+      });
+      return { responses, adminAlerts };
+    }
+    store.setSession(platform, userId, { step: "await_support_msg", draft: {} });
+    reply("🆘 Опишите ваш вопрос, баг или предложение одним сообщением (минимум 5 символов). Для отмены: /cancel.");
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "ticket") {
+    const idArg = text.replace(/^\/ticket\s*/i, "").trim().toUpperCase();
+    const ticket = store.getSupportTicket(idArg);
+    if (!ticket) {
+      reply("Обращение не найдено. Укажите корректный код, например: /ticket DV-1A2B3C4D");
+      return { responses, adminAlerts };
+    }
+    reply(
+      `🎫 Обращение ${ticket.id}\nСтатус: ${ticket.status === "answered" ? "Есть ответ" : "Открыто"}\nВопрос: ${ticket.message}` +
+        (ticket.replyText ? `\n\n💬 Ответ разработчика:\n${ticket.replyText}` : "\n\nОжидайте ответа разработчика.")
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "admin_reply") {
+    if (!adminUser) {
+      reply("Команда доступна только администратору бота.");
+      return { responses, adminAlerts };
+    }
+    const rest = text.replace(/^\/reply\s*/i, "").trim();
+    const match = rest.match(/^(DV-[A-Fa-f0-9]{8})\s+([\s\S]+)$/);
+    if (!match) {
+      reply("Формат: /reply DV-1A2B3C4D Текст ответа");
+      return { responses, adminAlerts };
+    }
+    const updated = store.replySupportTicket(match[1], match[2], userName);
+    if (!updated) {
+      reply(`Тикет ${match[1].toUpperCase()} не найден.`);
+      return { responses, adminAlerts };
+    }
+    reply(`✅ Ответ на тикет ${updated.id} сохранён.`);
+    if ((updated.platform === "telegram" || updated.platform === "vk") && updated.chatId) {
+      responses.push({
+        targetPlatform: updated.platform,
+        chatId: updated.chatId,
+        text: `💬 Ответ поддержки по обращению ${updated.id}:\n${updated.replyText}`,
+      });
+    }
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "pending") {
+    if (!adminUser) {
+      reply("Команда доступна только администратору бота.");
+      return { responses, adminAlerts };
+    }
+    const pending = store.listMods({ status: "pending" });
+    if (!pending.length) {
+      reply("Модов на проверке сейчас нет.");
+      return { responses, adminAlerts };
+    }
+    const lines = ["🕒 Моды на проверке:"];
+    for (const m of pending.slice(0, 10)) {
+      lines.push(`• ${m.id} — ${m.title} (${m.filename}) от ${m.authorName}\n  /approve ${m.id} | /reject ${m.id} причина`);
+    }
+    reply(lines.join("\n"));
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "tickets") {
+    if (!adminUser) {
+      reply("Команда доступна только администратору бота.");
+      return { responses, adminAlerts };
+    }
+    const open = store.listOpenSupportTickets();
+    if (!open.length) {
+      reply("Открытых обращений в поддержку нет.");
+      return { responses, adminAlerts };
+    }
+    const lines = ["🎫 Открытые обращения:"];
+    for (const t of open.slice(0, 10)) {
+      lines.push(`• ${t.id} (${t.platform}) от ${t.userName}: ${t.message}\n  /reply ${t.id} ответ`);
+    }
+    reply(lines.join("\n"));
+    return { responses, adminAlerts };
+  }
+
+  if (cmd === "admin_approve" || cmd === "admin_reject") {
+    if (!adminUser) {
+      reply("Команда доступна только администратору бота.");
+      return { responses, adminAlerts };
+    }
+    let modId = "";
+    let reason = "";
+    if (callbackData.startsWith("adm_approve:") || callbackData.startsWith("adm_reject:")) {
+      modId = callbackData.split(":")[1] || "";
+    } else {
+      const parts = text.replace(/^\/(approve|reject)\s*/i, "").trim().split(/\s+/);
+      modId = parts[0] || "";
+      reason = parts.slice(1).join(" ");
+    }
+    const nextStatus = cmd === "admin_approve" ? "approved" : "rejected";
+    const updated = store.setModStatus(modId, nextStatus, reason);
+    if (!updated) {
+      reply(`Мод ${modId} не найден.`);
+      return { responses, adminAlerts };
+    }
+    reply(`✅ Мод «${updated.title}» (${updated.filename}): ${getStatusLabel(updated.status)}.`);
+    if ((updated.source === "telegram" || updated.source === "vk") && updated.sourceChatId) {
+      responses.push({
+        targetPlatform: updated.source,
+        chatId: updated.sourceChatId,
+        text: `📢 Статус вашего мода «${updated.title}» обновлён: ${getStatusLabel(updated.status)}${reason ? `\nКомментарий: ${reason}` : ""}`,
+      });
+    }
+    return { responses, adminAlerts };
+  }
+
+  // Handle interactive multi-step session
+  const session = store.getSession(platform, userId);
+
+  if (session.step === "await_support_msg") {
+    const created = store.createSupportTicket({
+      platform,
+      userId,
+      chatId,
+      userName,
+      subject: `Обращение из ${platform === "telegram" ? "Telegram" : "ВК"}`,
+      message: text,
+    });
+    if (!created.ok) {
+      reply(`${created.error} Попробуйте ещё раз или напишите /cancel.`);
+      return { responses, adminAlerts };
+    }
+    store.setSession(platform, userId, { step: "idle" });
+    reply(
+      `✅ Обращение ${created.ticket.id} отправлено в поддержку!\nСтатус можно проверить командой /ticket ${created.ticket.id}`,
+      { keyboard: mainKeyboard }
+    );
+    adminAlerts.push({
+      ticketId: created.ticket.id,
+      text: `🆘 Новое обращение ${created.ticket.id} (${platform.toUpperCase()}) от ${userName}:\n${created.ticket.message}\n\nОтветить: /reply ${created.ticket.id} <ответ>`,
+    });
+    return { responses, adminAlerts };
+  }
+
+  if (session.step === "await_mod_title") {
+    if (text.length < SUBMISSION_LIMITS.title.min || text.length > SUBMISSION_LIMITS.title.max) {
+      reply(`Название должно быть от ${SUBMISSION_LIMITS.title.min} до ${SUBMISSION_LIMITS.title.max} символов.`);
+      return { responses, adminAlerts };
+    }
+    store.setSession(platform, userId, {
+      step: "await_mod_desc",
+      draft: { title: text, filename: sanitizeSubmissionFilename(text) },
+    });
+    reply("Шаг 2 из 3: Введите краткое описание мода (от 10 до 400 символов).");
+    return { responses, adminAlerts };
+  }
+
+  if (session.step === "await_mod_desc") {
+    if (text.length < SUBMISSION_LIMITS.description.min || text.length > SUBMISSION_LIMITS.description.max) {
+      reply(`Описание должно быть от ${SUBMISSION_LIMITS.description.min} до ${SUBMISSION_LIMITS.description.max} символов.`);
+      return { responses, adminAlerts };
+    }
+    store.setSession(platform, userId, {
+      step: "await_mod_code",
+      draft: { ...session.draft, description: text },
+    });
+    reply(
+      "Шаг 3 из 3: Пришлите файл мода (.py) вложением или отправьте Python-код текстовым сообщением."
+    );
+    return { responses, adminAlerts };
+  }
+
+  if (session.step === "await_mod_code" || (doc && doc.code)) {
+    const codeText = doc && doc.code ? doc.code : text;
+    const inferredMeta = parseModMetadata(codeText, doc?.filename || session.draft?.filename || "community_mod.py");
+    const draftTitle = session.draft?.title || inferredMeta.title;
+    const draftDesc = session.draft?.description || inferredMeta.desc;
+    const draftFilename = sanitizeSubmissionFilename(doc?.filename || session.draft?.filename || draftTitle);
+
+    const res = store.publishMod(
+      {
+        title: draftTitle,
+        filename: draftFilename,
+        authorName: userName,
+        category: "gameplay",
+        version: "1.0",
+        description: draftDesc,
+        moderatorNote: `Опубликовано через ${platform === "telegram" ? "Telegram" : "ВК"}`,
+        code: codeText,
+      },
+      {
+        source: platform,
+        sourceUserId: userId,
+        sourceChatId: chatId,
+        requireModeration: String(env.BOT_REQUIRE_MODERATION || "false").toLowerCase() === "true",
+      }
+    );
+
+    if (!res.ok) {
+      reply(`❌ Не удалось принять мод:\n• ${res.errors.join("\n• ")}\n\nИсправьте код и пришлите снова, или напишите /cancel.`);
+      return { responses, adminAlerts };
+    }
+
+    store.setSession(platform, userId, { step: "idle" });
+    const mod = res.mod;
+    const isApproved = mod.status === "approved";
+    reply(
+      isApproved
+        ? `✅ Мод «${mod.title}» (${mod.filename}) проверен и опубликован в каталог DarkVault!\nСкачать в любое время: /download ${mod.filename}`
+        : `🕒 Мод «${mod.title}» (${mod.filename}) сохранён и отправлен на проверку (${mod.id}).`,
+      { keyboard: mainKeyboard }
+    );
+    adminAlerts.push({
+      modId: mod.id,
+      text:
+        `📦 Новый мод (${platform.toUpperCase()}): ${mod.title} (${mod.filename})\n` +
+        `Автор: ${mod.authorName} · Статус: ${getStatusLabel(mod.status)}\n` +
+        `Хуки: ${mod.hooks.join(", ") || "нет"}\n` +
+        `Управление: /approve ${mod.id} | /reject ${mod.id} причина`,
+    });
+    return { responses, adminAlerts };
+  }
+
+  reply(
+    `Не распознал команду. Выберите действие или введите /mods, /publish, /support или /menu.`,
+    { keyboard: mainKeyboard }
+  );
+  return { responses, adminAlerts };
+}

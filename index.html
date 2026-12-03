@@ -770,6 +770,7 @@
         <button type="button" role="tab" id="tab-btn-editor" class="tab-btn" aria-selected="true" aria-controls="panel-editor">Редактор модов</button>
         <button type="button" role="tab" id="tab-btn-my" class="tab-btn" aria-selected="false" aria-controls="panel-my">Анкеты модов (0)</button>
         <button type="button" role="tab" id="tab-btn-approved" class="tab-btn" aria-selected="false" aria-controls="panel-approved">Каталог для игры (0)</button>
+        <button type="button" role="tab" id="tab-btn-bots" class="tab-btn" aria-selected="false" aria-controls="panel-bots">Боты (ТГ · ВК) &amp; Поддержка</button>
       </div>
 
       <div id="panel-editor" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-editor">
@@ -787,7 +788,7 @@
 
       <div id="panel-my" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-my" hidden>
         <div class="mod-toolbar" style="margin-bottom: 12px; justify-content: space-between;">
-          <span class="meta">Создавайте анкеты модов локально без входа и выгружайте готовые .py / .json файлы.</span>
+          <span class="meta">Создавайте анкеты модов локально или отправляйте их в общий каталог для Telegram и ВК.</span>
           <button type="button" id="btn-my-new-submission" class="btn btn-primary btn-sm">+ Новая анкета</button>
         </div>
         <div class="mod-list" id="my-submissions-list" data-testid="my-submissions-list"></div>
@@ -796,9 +797,97 @@
       <div id="panel-approved" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-approved" hidden>
         <div class="mod-toolbar" style="margin-bottom: 12px;">
           <label for="approved-search-input" class="sr-only">Поиск готовых модов</label>
-          <input type="text" id="approved-search-input" class="mod-search" placeholder="Поиск среди готовых модов для игры..." />
+          <input type="text" id="approved-search-input" class="mod-search" placeholder="Поиск среди готовых модов (Сайт · Telegram · ВК)..." />
         </div>
         <div class="mod-list" id="approved-mods-list" data-testid="approved-mods-list"></div>
+      </div>
+
+      <div id="panel-bots" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-bots" hidden>
+        <div class="form-grid-2">
+          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <h2>Telegram &amp; ВКонтакте боты</h2>
+            <p class="meta" style="font-size:13px; color:var(--muted);">
+              Боты работают с тем же общим каталогом модов и системой поддержки: можно искать, скачивать готовые <code>.py</code>, публиковать моды и писать разработчику прямо в чате.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;" id="bots-status-row">
+              <span class="meta" id="bot-tg-status">Telegram-бот: проверка...</span>
+              <span class="meta" id="bot-vk-status">ВК-бот: проверка...</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;" id="bots-links-row">
+              <a id="link-open-tg-bot" class="btn btn-secondary btn-sm" href="https://t.me/" target="_blank" rel="noopener noreferrer" hidden>Открыть Telegram-бота</a>
+              <a id="link-open-vk-bot" class="btn btn-secondary btn-sm" href="https://vk.com/" target="_blank" rel="noopener noreferrer" hidden>Открыть группу ВК</a>
+            </div>
+            <div class="contact-box">
+              <span class="contact-label">Команды в Telegram и ВК</span>
+              <span class="contact-value" style="font-size:12.5px; font-weight:500;">
+                <code>/mods</code> — список и поиск модов · <code>/download файл.py</code> — скачать мод в чат · <code>/publish</code> — опубликовать мод (.py или код) · <code>/support текст</code> — написать в поддержку · <code>/ticket DV-...</code> — статус ответа
+              </span>
+            </div>
+            <div class="contact-box">
+              <span class="contact-label">Webhook-маршруты для подключения</span>
+              <span class="contact-value" style="font-size:12px; font-weight:500;">
+                Telegram: <code>/api/bots/telegram/webhook</code> · ВК Callback API: <code>/api/bots/vk/callback</code>
+              </span>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <h2>Поддержка игроков</h2>
+            <div class="field-group">
+              <label for="support-author-input" class="field-label">Ваше имя или ник *</label>
+              <input type="text" id="support-author-input" class="field-input" maxlength="60" placeholder="Например: Maksim" />
+            </div>
+            <div class="field-group">
+              <label for="support-subject-input" class="field-label">Тема обращения</label>
+              <input type="text" id="support-subject-input" class="field-input" maxlength="100" placeholder="Вопрос по моду, баг или предложение" />
+            </div>
+            <div class="field-group">
+              <label for="support-message-textarea" class="field-label">Сообщение *</label>
+              <textarea id="support-message-textarea" class="code-textarea" style="min-height:92px; font-family:inherit;" maxlength="1500" placeholder="Опишите проблему или идею (минимум 5 символов)..."></textarea>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+              <span id="support-submit-status" class="meta" aria-live="polite"></span>
+              <button type="button" id="btn-submit-support" class="btn btn-primary btn-sm">Отправить обращение</button>
+            </div>
+            <hr style="border:none; border-top:1px solid #262626;" />
+            <div class="field-group">
+              <label for="support-lookup-input" class="field-label">Проверить ответ по коду обращения</label>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="support-lookup-input" class="field-input" maxlength="20" placeholder="DV-1A2B3C4D" />
+                <button type="button" id="btn-lookup-support" class="btn btn-secondary btn-sm">Проверить</button>
+              </div>
+            </div>
+            <div id="support-lookup-result" class="mod-note-box" hidden></div>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:12px; margin-top:16px;">
+          <h2>Интерактивный симулятор ботов</h2>
+          <p class="meta" style="font-size:13px; color:var(--muted);">
+            Проверьте работу Telegram- и ВК-бота прямо в браузере: отправляйте команды (<code>/start</code>, <code>/mods</code>, <code>/publish</code>, <code>/support</code>) и получайте мгновенные ответы.
+          </p>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label for="bot-sim-platform" class="meta">Платформа:</label>
+            <select id="bot-sim-platform" class="field-input" style="max-width:180px;">
+              <option value="telegram">Telegram-бот</option>
+              <option value="vk">ВК-бот</option>
+            </select>
+            <button type="button" id="btn-sim-reset" class="btn btn-secondary btn-sm">Сбросить чат (/start)</button>
+          </div>
+          <div id="bot-sim-chat-box" style="background:#0f0f0f; border:1px solid #282828; border-radius:8px; height:280px; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; font-size:13px;">
+            <div style="color:var(--muted); text-align:center; margin:auto;">Чат симулятора пуст. Нажмите /start или выберите быструю команду ниже.</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="bot-sim-input" class="field-input" placeholder="Введите сообщение или команду (/start, /mods, /publish, /support)..." />
+            <button type="button" id="btn-sim-send" class="btn btn-primary btn-sm">Отправить</button>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;" id="bot-sim-quick-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" data-cmd="/start">/start</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-cmd="/mods">/mods</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-cmd="/publish">/publish</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-cmd="/support Проблема с модом">/support</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1060,17 +1149,19 @@
     } from "./web_local_moderation.mjs";
 
     const STORAGE_KEY = "darkvault_mods_web_advanced";
+    const SUPPORT_TICKETS_KEY = "darkvault_support_tickets_v1";
     let modsData = DEFAULT_MODS.map((m) => ({ ...m }));
     let currentEditingFilename = null;
     let pendingDeleteConfirm = false;
 
-    // Local Anketa & Catalog State
+    // Local Anketa, Server Catalog & Support State
     let activeTab = "editor";
     let editingSubmissionId = null;
     let reviewingSubmissionId = null;
     let pendingWithdrawId = null;
     let mySubmissions = [];
     let approvedMods = [];
+    let serverMods = [];
 
     const elList = document.getElementById("mod-loader-list");
     const elStatus = document.getElementById("mod-status-text");
@@ -1089,12 +1180,27 @@
     const elTabBtnEditor = document.getElementById("tab-btn-editor");
     const elTabBtnMy = document.getElementById("tab-btn-my");
     const elTabBtnApproved = document.getElementById("tab-btn-approved");
+    const elTabBtnBots = document.getElementById("tab-btn-bots");
     const elPanelEditor = document.getElementById("panel-editor");
     const elPanelMy = document.getElementById("panel-my");
     const elPanelApproved = document.getElementById("panel-approved");
+    const elPanelBots = document.getElementById("panel-bots");
     const elMyList = document.getElementById("my-submissions-list");
     const elApprovedList = document.getElementById("approved-mods-list");
     const elApprovedSearch = document.getElementById("approved-search-input");
+
+    const elBotTgStatus = document.getElementById("bot-tg-status");
+    const elBotVkStatus = document.getElementById("bot-vk-status");
+    const elLinkOpenTgBot = document.getElementById("link-open-tg-bot");
+    const elLinkOpenVkBot = document.getElementById("link-open-vk-bot");
+    const elSupportAuthor = document.getElementById("support-author-input");
+    const elSupportSubject = document.getElementById("support-subject-input");
+    const elSupportMessage = document.getElementById("support-message-textarea");
+    const elSupportStatus = document.getElementById("support-submit-status");
+    const elBtnSubmitSupport = document.getElementById("btn-submit-support");
+    const elSupportLookupInput = document.getElementById("support-lookup-input");
+    const elBtnLookupSupport = document.getElementById("btn-lookup-support");
+    const elSupportLookupResult = document.getElementById("support-lookup-result");
 
     const elSubModal = document.getElementById("moderation-submit-modal");
     const elSubModalTitle = document.getElementById("sub-modal-title");
@@ -1140,12 +1246,84 @@
       } catch (_) {}
     }
 
+    function mergeCatalogWithServer(localApproved, remoteMods) {
+      const merged = [...localApproved];
+      const seenFiles = new Set(localApproved.map((m) => String(m.filename || "").toLowerCase()));
+      for (const rm of Array.isArray(remoteMods) ? remoteMods : []) {
+        const key = String(rm.filename || "").toLowerCase();
+        if (!seenFiles.has(key)) {
+          merged.push(rm);
+          seenFiles.add(key);
+        }
+      }
+      return merged;
+    }
+
     function refreshSubmissionViews() {
       mySubmissions = loadLocalSubmissions();
-      approvedMods = getApprovedCatalogMods(mySubmissions);
+      const localCatalog = getApprovedCatalogMods(mySubmissions);
+      approvedMods = mergeCatalogWithServer(localCatalog, serverMods);
       updateTabCounts();
       renderMySubmissions();
       renderApprovedMods();
+    }
+
+    async function syncCatalogAndBotsFromServer() {
+      try {
+        const [modsRes, metaRes] = await Promise.all([
+          fetch("/api/mods"),
+          fetch("/api/bots/meta"),
+        ]);
+        if (modsRes.ok) {
+          const data = await modsRes.json();
+          if (Array.isArray(data?.mods)) {
+            serverMods = data.mods;
+            refreshSubmissionViews();
+          }
+        }
+        if (metaRes.ok) {
+          const meta = await metaRes.json();
+          elBotTgStatus.textContent = meta.telegramConfigured
+            ? `Telegram-бот: активен ${meta.telegramUsername || ""}`.trim()
+            : "Telegram-бот: ожидает TELEGRAM_BOT_TOKEN на сервере";
+          elBotVkStatus.textContent = meta.vkConfigured
+            ? "ВК-бот: активен"
+            : "ВК-бот: ожидает VK_GROUP_TOKEN на сервере";
+          if (meta.telegramUrl) {
+            elLinkOpenTgBot.href = meta.telegramUrl;
+            elLinkOpenTgBot.hidden = false;
+          }
+          if (meta.vkGroupUrl) {
+            elLinkOpenVkBot.href = meta.vkGroupUrl;
+            elLinkOpenVkBot.hidden = false;
+          }
+        }
+      } catch (_) {
+        elBotTgStatus.textContent = "Telegram-бот: автономный режим";
+        elBotVkStatus.textContent = "ВК-бот: автономный режим";
+      }
+    }
+
+    async function publishSubmissionToServer(sub) {
+      try {
+        const res = await fetch("/api/mods", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: sub.title,
+            filename: sub.filename,
+            authorName: sub.authorName,
+            category: sub.category,
+            version: sub.version,
+            description: sub.description,
+            moderatorNote: sub.moderatorNote || "",
+            code: sub.code,
+          }),
+        });
+        if (res.ok) {
+          await syncCatalogAndBotsFromServer();
+        }
+      } catch (_) {}
     }
 
     function updateStatusCounter(filteredCount) {
@@ -1163,11 +1341,12 @@
     }
 
     function setActiveTab(tab) {
-      activeTab = tab === "my" || tab === "approved" ? tab : "editor";
+      activeTab = tab === "my" || tab === "approved" || tab === "bots" ? tab : "editor";
       const map = [
         ["editor", elTabBtnEditor, elPanelEditor],
         ["my", elTabBtnMy, elPanelMy],
         ["approved", elTabBtnApproved, elPanelApproved],
+        ["bots", elTabBtnBots, elPanelBots],
       ];
       for (const [id, btn, panel] of map) {
         const selected = id === activeTab;
@@ -1303,7 +1482,8 @@
       const metaSpan = document.createElement("span");
       metaSpan.className = "meta";
       const hookInfo = Array.isArray(sub.hooks) && sub.hooks.length ? ` · ${sub.hooks.join(", ")}` : "";
-      metaSpan.textContent = `${sub.filename} · ${sub.authorName} · v${sub.version} · ${getCategoryLabel(sub.category)}${hookInfo}`;
+      const sourceLabel = sub.source === "telegram" ? " · Telegram" : sub.source === "vk" ? " · ВК" : sub.source === "web" ? " · Сайт" : "";
+      metaSpan.textContent = `${sub.filename} · ${sub.authorName} · v${sub.version} · ${getCategoryLabel(sub.category)}${sourceLabel}${hookInfo}`;
 
       const statusSpan = document.createElement("span");
       statusSpan.className = `status-line status-${sub.status || "pending"}`;
@@ -1634,7 +1814,78 @@
     elTabBtnEditor.addEventListener("click", () => setActiveTab("editor"));
     elTabBtnMy.addEventListener("click", () => setActiveTab("my"));
     elTabBtnApproved.addEventListener("click", () => setActiveTab("approved"));
+    elTabBtnBots.addEventListener("click", () => setActiveTab("bots"));
     elApprovedSearch.addEventListener("input", renderApprovedMods);
+
+    async function lookupSupportTicket(ticketId) {
+      const cleanId = String(ticketId || "").trim().toUpperCase();
+      if (!cleanId) {
+        elSupportLookupResult.hidden = false;
+        elSupportLookupResult.textContent = "Введите код обращения, например DV-1A2B3C4D.";
+        return;
+      }
+      try {
+        const res = await fetch(`/api/support/${encodeURIComponent(cleanId)}`);
+        const data = await res.json();
+        elSupportLookupResult.hidden = false;
+        if (!res.ok || !data?.ticket) {
+          elSupportLookupResult.textContent = data?.error || "Обращение не найдено.";
+          return;
+        }
+        const t = data.ticket;
+        const statusText = t.status === "answered" ? "Получен ответ" : "Ожидает ответа";
+        elSupportLookupResult.textContent = t.replyText
+          ? `${t.id} (${statusText}) · Ответ поддержки: ${t.replyText}`
+          : `${t.id} (${statusText}) · Тема: ${t.subject}. Ответ появится здесь или в боте.`;
+      } catch (_) {
+        elSupportLookupResult.hidden = false;
+        elSupportLookupResult.textContent = "Не удалось проверить обращение.";
+      }
+    }
+
+    elBtnSubmitSupport.addEventListener("click", async () => {
+      const authorName = elSupportAuthor.value.trim() || getLastAuthorName() || "Игрок";
+      const subject = elSupportSubject.value.trim() || "Поддержка DarkVault";
+      const message = elSupportMessage.value.trim();
+      if (message.length < 5) {
+        elSupportStatus.style.color = "var(--err)";
+        elSupportStatus.textContent = "Опишите вопрос (минимум 5 символов).";
+        return;
+      }
+      elBtnSubmitSupport.disabled = true;
+      elSupportStatus.style.color = "var(--muted)";
+      elSupportStatus.textContent = "Отправка...";
+      try {
+        const res = await fetch("/api/support", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ authorName, subject, message }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ticket) {
+          elSupportStatus.style.color = "var(--err)";
+          elSupportStatus.textContent = data?.error || "Не удалось отправить обращение.";
+          return;
+        }
+        elSupportStatus.style.color = "var(--ok)";
+        elSupportStatus.textContent = `Обращение создано: ${data.ticket.id}`;
+        elSupportLookupInput.value = data.ticket.id;
+        elSupportMessage.value = "";
+        try {
+          const prev = JSON.parse(localStorage.getItem(SUPPORT_TICKETS_KEY) || "[]");
+          const next = [data.ticket.id, ...(Array.isArray(prev) ? prev.filter((x) => x !== data.ticket.id) : [])].slice(0, 10);
+          localStorage.setItem(SUPPORT_TICKETS_KEY, JSON.stringify(next));
+        } catch (_) {}
+        await lookupSupportTicket(data.ticket.id);
+      } catch (_) {
+        elSupportStatus.style.color = "var(--err)";
+        elSupportStatus.textContent = "Ошибка соединения с сервером.";
+      } finally {
+        elBtnSubmitSupport.disabled = false;
+      }
+    });
+
+    elBtnLookupSupport.addEventListener("click", () => lookupSupportTicket(elSupportLookupInput.value));
 
     // Wire Local Mod Editor Events
     elSearch.addEventListener("input", renderModsList);
@@ -1843,6 +2094,9 @@
         elReviewErr.textContent = "Анкета не найдена.";
         return;
       }
+      if (status === "approved") {
+        publishSubmissionToServer(updated);
+      }
       refreshSubmissionViews();
       closeModeratorReviewModal();
     }
@@ -1890,8 +2144,84 @@
         modsData = mergeStoredMods(parsed, DEFAULT_MODS);
       }
     } catch (_) {}
+    try {
+      const savedTickets = JSON.parse(localStorage.getItem(SUPPORT_TICKETS_KEY) || "[]");
+      if (Array.isArray(savedTickets) && savedTickets[0]) {
+        elSupportLookupInput.value = savedTickets[0];
+      }
+    } catch (_) {}
+    elSupportAuthor.value = getLastAuthorName();
     renderModsList();
     refreshSubmissionViews();
+
+    // Bot Simulator wiring
+    const elSimChatBox = document.getElementById("bot-sim-chat-box");
+    const elSimInput = document.getElementById("bot-sim-input");
+    const elSimPlatform = document.getElementById("bot-sim-platform");
+    const btnSimSend = document.getElementById("btn-sim-send");
+    const btnSimReset = document.getElementById("btn-sim-reset");
+
+    function appendSimBubble(sender, text, isUser = false) {
+      if (elSimChatBox.querySelector("div[style*='margin:auto']")) {
+        elSimChatBox.replaceChildren();
+      }
+      const div = document.createElement("div");
+      div.style.cssText = isUser
+        ? "background:#222; padding:8px 12px; border-radius:6px; max-width:80%; align-self:flex-end; word-break:break-word;"
+        : "background:#181818; border:1px solid #2a2a2a; padding:8px 12px; border-radius:6px; max-width:85%; align-self:flex-start; word-break:break-word;";
+      div.textContent = `${sender}: ${text}`;
+      elSimChatBox.appendChild(div);
+      elSimChatBox.scrollTop = elSimChatBox.scrollHeight;
+    }
+
+    async function sendSimMessage(text) {
+      if (!text.trim()) return;
+      appendSimBubble("Вы", text, true);
+      elSimInput.value = "";
+      try {
+        const res = await fetch("/api/bots/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            platform: elSimPlatform.value,
+            userId: "browser_tester_999",
+            userName: elSupportAuthor.value || "Тестер",
+            text,
+          }),
+        });
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.responses)) {
+          for (const r of data.responses) {
+            let msg = r.text;
+            if (r.document) {
+              msg += `\n[Прикреплён документ: ${r.document.filename}]`;
+            }
+            appendSimBubble(elSimPlatform.value === "vk" ? "ВК-бот" : "Telegram-бот", msg, false);
+          }
+        }
+      } catch (err) {
+        appendSimBubble("Система", `Ошибка соединения с симулятором: ${err.message}`, false);
+      }
+    }
+
+    btnSimSend.addEventListener("click", () => sendSimMessage(elSimInput.value));
+    elSimInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        sendSimMessage(elSimInput.value);
+      }
+    });
+    btnSimReset.addEventListener("click", () => {
+      elSimChatBox.replaceChildren();
+      sendSimMessage("/start");
+    });
+    document.getElementById("bot-sim-quick-buttons").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-cmd]");
+      if (!btn) return;
+      sendSimMessage(btn.getAttribute("data-cmd"));
+    });
+
+    syncCatalogAndBotsFromServer();
   </script>
 </body>
 </html>

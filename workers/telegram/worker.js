@@ -1,0 +1,661 @@
+/**
+ * DARKVAULT («Подземелье Тьмы») — Telegram Bot Worker (Cloudflare Workers, ES Module)
+ *
+ * Переменные окружения и секреты:
+ * - BOT_TOKEN      (секрет, обязательный) — токен от @BotFather
+ * - ADMIN_ID       (переменная/секрет, обязательный для пересылки багов) — Telegram user/chat ID администратора (можно через запятую)
+ * - WEBHOOK_SECRET (секрет, опционально) — ожидается в заголовке X-Telegram-Bot-Api-Secret-Token
+ * - GEMINI_API_KEY (секрет, опционально) — ключ Gemini API для свободных вопросов по игре
+ * - GEMINI_MODEL   (переменная, опционально) — по умолчанию "gemini-4-hydrogen"
+ * - BOT_KV         (KV namespace binding, опционально) — хранение состояния обратной связи с TTL и дедупликация update_id
+ */
+
+const LINKS = Object.freeze({
+  itch: "https://maksim426.itch.io/darkvault-game",
+  site: "https://darkvault-1.ai.studio/",
+  github: "https://github.com/Maksim426/DARKVAULT-GAME",
+  releases: "https://github.com/Maksim426/DARKVAULT-GAME/releases/latest",
+  vk: "https://vk.com/club243946710",
+});
+
+const BTN = Object.freeze({
+  DOWNLOAD: "Скачать и запуск",
+  SITE_MODS: "Сайт и моды",
+  BUG_IDEA: "Баг или идея",
+  ABOUT: "О проекте",
+  CANCEL: "Отмена",
+});
+
+const FEEDBACK_TTL_SECONDS = 1800; // 30 минут
+const DEDUP_TTL_SECONDS = 300;
+const TELEGRAM_CHUNK_LIMIT = 3900;
+const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
+// Резервное хранилище в памяти изолята на случай, если BOT_KV не привязан
+const memoryState = new Map();
+const memoryDedup = new Map();
+
+const DARKVAULT_SYSTEM_PROMPT = `Ты официальный бот-ассистент и помощник поддержки инди-игры DARKVAULT («Подземелье Тьмы»).
+Отвечай всегда на русском языке, кратко, чётко, дружелюбно и в лёгкой нуарной стилистике игры. Никогда не выдумывай несуществующие факты, чит-коды или секреты разработки.
+
+Точные факты о DARKVAULT («Подземелье Тьмы»):
+- Жанр и технологии: процедурный монохромный нуар-рогалик на Python (Pygame + Pillow).
+- Ключевая особенность: вся графика, 2D-освещение с конусом фонаря и звук (волновой синтез PCM) генерируются кодом на лету — без внешних спрайтов и аудиофайлов.
+- Контент: 22 героя, 123 артефакта, 66 боссов, 23 типа врагов, 7 режимов игры, встроенный редактор комнат, консоль разработчика и лор из 12 глав.
+- Поддерживаемые платформы:
+  1) Android: файл DarkVault.apk (установка прямо на телефон, нужно разрешить установку из неизвестных источников; есть сенсорное мультитач-управление и широкий экран).
+  2) Windows: DarkVault.exe (портативный запуск; если сработает SmartScreen — «Подробнее» → «Выполнить в любом случае»).
+  3) Linux: DarkVault-Linux.tar.gz (распаковать, затем выполнить chmod +x ./DarkVault и ./DarkVault; также на релизах доступны AppImage и .deb).
+- Горячие клавиши: L — переключение языка (RU / EN), F11 или Alt+Enter — полный экран.
+- Официальные ссылки:
+  • Сайт и портал модов (.py): ${LINKS.site}
+  • Страница на itch.io: ${LINKS.itch}
+  • Исходники и релизы на GitHub: ${LINKS.github}
+  • Сообщество ВКонтакте: ${LINKS.vk}
+
+Если пользователь хочет сообщить о баге, краше или предложить идею, подскажи нажать кнопку «Баг или идея», чтобы сообщение сразу ушло разработчику.`;
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+function timingSafeEqual(a, b) {
+  const enc = new TextEncoder();
+  const bufA = enc.encode(String(a || ""));
+  const bufB = enc.encode(String(b || ""));
+  const maxLen = Math.max(bufA.length, bufB.length);
+  let diff = bufA.length ^ bufB.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (bufA[i] ?? 0) ^ (bufB[i] ?? 0);
+  }
+  return diff === 0 && bufA.length > 0;
+}
+
+export function splitMessage(text, maxLen = TELEGRAM_CHUNK_LIMIT) {
+  const source = String(text || "").trim();
+  if (!source) return [];
+  if (source.length <= maxLen) return [source];
+
+  const chunks = [];
+  let rest = source;
+  while (rest.length > maxLen) {
+    let splitIdx = rest.lastIndexOf("\n\n", maxLen);
+    if (splitIdx < Math.floor(maxLen * 0.4)) {
+      splitIdx = rest.lastIndexOf("\n", maxLen);
+    }
+    if (splitIdx < Math.floor(maxLen * 0.4)) {
+      splitIdx = rest.lastIndexOf(" ", maxLen);
+    }
+    if (splitIdx <= 0) {
+      splitIdx = maxLen;
+    }
+    chunks.push(rest.slice(0, splitIdx).trim());
+    rest = rest.slice(splitIdx).trim();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
+function mainReplyKeyboard() {
+  return {
+    keyboard: [
+      [{ text: BTN.DOWNLOAD }, { text: BTN.SITE_MODS }],
+      [{ text: BTN.BUG_IDEA }, { text: BTN.ABOUT }],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+  };
+}
+
+function cancelReplyKeyboard() {
+  return {
+    keyboard: [[{ text: BTN.CANCEL }]],
+    resize_keyboard: true,
+    one_time_keyboard: true,
+  };
+}
+
+function downloadInlineKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "🎮 itch.io", url: LINKS.itch },
+        { text: "📦 GitHub Releases", url: LINKS.releases },
+      ],
+      [
+        { text: "🌐 Сайт и моды", url: LINKS.site },
+        { text: "🐞 Баг или идея", callback_data: "menu:feedback" },
+      ],
+      [{ text: "⬅️ Главное меню", callback_data: "menu:main" }],
+    ],
+  };
+}
+
+function siteInlineKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: "🌐 Открыть darkvault-1.ai.studio", url: LINKS.site }],
+      [
+        { text: "💻 GitHub", url: LINKS.github },
+        { text: "👥 Группа ВК", url: LINKS.vk },
+      ],
+      [{ text: "⬅️ Главное меню", callback_data: "menu:main" }],
+    ],
+  };
+}
+
+function aboutInlineKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "⬇️ Скачать и запуск", callback_data: "menu:download" },
+        { text: "🌐 Сайт и моды", callback_data: "menu:site" },
+      ],
+      [{ text: "🐞 Баг или идея", callback_data: "menu:feedback" }],
+    ],
+  };
+}
+
+function getMainMenuText(firstName = "") {
+  const greet = firstName ? `Привет, ${firstName}!` : "Привет!";
+  return (
+    `🕯 ${greet}\n` +
+    `Я бот-ассистент и поддержки игры DARKVAULT («Подземелье Тьмы»).\n\n` +
+    `Выберите нужный раздел в меню ниже или просто задайте вопрос об игре текстом:`
+  );
+}
+
+function getDownloadText() {
+  return (
+    `⬇️ СКАЧАТЬ И ЗАПУСК DARKVAULT\n\n` +
+    `Официальные площадки:\n` +
+    `• itch.io: ${LINKS.itch}\n` +
+    `• Сайт и сборки: ${LINKS.site}\n` +
+    `• Релизы GitHub: ${LINKS.releases}\n\n` +
+    `📱 Android (DarkVault.apk)\n` +
+    `Скачайте DarkVault.apk прямо на телефон и подтвердите установку (при необходимости разрешите установку из неизвестных источников). Распаковка и ПК не нужны.\n\n` +
+    `🪟 Windows (DarkVault.exe)\n` +
+    `Скачайте DarkVault.exe и запустите. Если Windows Defender SmartScreen покажет предупреждение, нажмите «Подробнее» → «Выполнить в любом случае».\n\n` +
+    `🐧 Linux (DarkVault-Linux.tar.gz)\n` +
+    `Распакуйте архив DarkVault-Linux.tar.gz, затем в терминале выполните:\n` +
+    `chmod +x ./DarkVault\n` +
+    `./DarkVault\n\n` +
+    `⌨️ Полезные клавиши в игре:\n` +
+    `• L — переключение языка (RU / EN)\n` +
+    `• F11 или Alt+Enter — полноэкранный режим`
+  );
+}
+
+function getSiteModsText() {
+  return (
+    `🌐 САЙТ, МОДЫ И СООБЩЕСТВО DARKVAULT\n\n` +
+    `• Портал и моды (.py): ${LINKS.site}\n` +
+    `На сайте доступны актуальные сборки, браузерный редактор модов на Python, проверка кода и каталог готовых модификаций.\n\n` +
+    `• itch.io: ${LINKS.itch}\n` +
+    `• GitHub: ${LINKS.github}\n` +
+    `• Группа ВКонтакте: ${LINKS.vk}\n\n` +
+    `Чтобы установить пользовательский мод, скачайте .py-файл с портала и поместите его в папку community_mods рядом с игрой (или в папку модов на Android/ПК).`
+  );
+}
+
+function getAboutText() {
+  return (
+    `🗝 О ПРОЕКТЕ DARKVAULT («Подземелье Тьмы»)\n\n` +
+    `DARKVAULT — процедурный монохромный нуар-рогалик на Python (Pygame + Pillow).\n\n` +
+    `⚙️ Технология без ассетов:\n` +
+    `Вся графика, 2D-освещение с конусом фонаря и звук (волновой синтез) генерируются кодом на лету — без внешних спрайтов и аудиофайлов.\n\n` +
+    `📦 Масштаб игры:\n` +
+    `• 22 героя и 123 артефакта\n` +
+    `• 66 боссов и 23 типа врагов\n` +
+    `• 7 режимов игры\n` +
+    `• Редактор комнат, консоль разработчика и лор из 12 глав\n\n` +
+    `Исходники: ${LINKS.github}`
+  );
+}
+
+function getFeedbackPromptText() {
+  return (
+    `🐞 БАГ ИЛИ ИДЕЯ ДЛЯ DARKVAULT\n\n` +
+    `Напишите следующим сообщением описание проблемы или предложение. Можно прикрепить скриншот или лог — я учту вложения и перешлю всё разработчику.\n\n` +
+    `Желательно указать платформу: Android, Windows или Linux.\n` +
+    `Для отмены отправьте /cancel или нажмите «${BTN.CANCEL}».`
+  );
+}
+
+async function getUserState(env, userId) {
+  const key = `tg:state:${userId}`;
+  if (env.BOT_KV) {
+    try {
+      const raw = await env.BOT_KV.get(key);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+  const entry = memoryState.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    memoryState.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+async function setUserState(env, userId, value) {
+  const key = `tg:state:${userId}`;
+  if (env.BOT_KV) {
+    await env.BOT_KV.put(key, JSON.stringify(value), {
+      expirationTtl: FEEDBACK_TTL_SECONDS,
+    });
+    return;
+  }
+  memoryState.set(key, {
+    value,
+    expiresAt: Date.now() + FEEDBACK_TTL_SECONDS * 1000,
+  });
+}
+
+async function clearUserState(env, userId) {
+  const key = `tg:state:${userId}`;
+  if (env.BOT_KV) {
+    await env.BOT_KV.delete(key);
+  }
+  memoryState.delete(key);
+}
+
+async function isDuplicateUpdate(env, updateId) {
+  if (updateId === undefined || updateId === null) return false;
+  const key = `tg:dedup:${updateId}`;
+  if (env.BOT_KV) {
+    try {
+      const existing = await env.BOT_KV.get(key);
+      if (existing) return true;
+      await env.BOT_KV.put(key, "1", { expirationTtl: DEDUP_TTL_SECONDS });
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  const now = Date.now();
+  for (const [k, exp] of memoryDedup.entries()) {
+    if (exp <= now) memoryDedup.delete(k);
+  }
+  if (memoryDedup.has(key)) return true;
+  memoryDedup.set(key, now + DEDUP_TTL_SECONDS * 1000);
+  return false;
+}
+
+function getAdminIds(env) {
+  return String(env.ADMIN_ID || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function isAdminUser(env, userId, chatId) {
+  const admins = getAdminIds(env);
+  return admins.includes(String(userId)) || admins.includes(String(chatId));
+}
+
+function detectGamePlatformFromText(text) {
+  const low = String(text || "").toLowerCase();
+  const hits = [];
+  if (/\b(android|apk|андроид|телефон|samsung|xiaomi|redmi|poco)\b/i.test(low)) hits.push("Android");
+  if (/\b(windows|win10|win11|exe|виндовс|винда|пк)\b/i.test(low)) hits.push("Windows");
+  if (/\b(linux|ubuntu|debian|arch|appimage|tar\.gz|линукс|hyprland)\b/i.test(low)) hits.push("Linux");
+  return hits.length > 0 ? hits.join(", ") : "не указана в тексте";
+}
+
+function inspectTelegramAttachments(msg) {
+  const types = [];
+  let count = 0;
+  if (Array.isArray(msg.photo) && msg.photo.length > 0) {
+    count += 1;
+    types.push("фото");
+  }
+  if (msg.document) {
+    count += 1;
+    types.push(msg.document.file_name ? `документ (${msg.document.file_name})` : "документ");
+  }
+  if (msg.video) {
+    count += 1;
+    types.push("видео");
+  }
+  if (msg.animation) {
+    count += 1;
+    types.push("GIF/анимация");
+  }
+  if (msg.voice) {
+    count += 1;
+    types.push("голосовое");
+  }
+  if (msg.audio) {
+    count += 1;
+    types.push("аудио");
+  }
+  if (msg.video_note) {
+    count += 1;
+    types.push("видеосообщение");
+  }
+  if (msg.sticker) {
+    count += 1;
+    types.push("стикер");
+  }
+  return { count, summary: count > 0 ? `${count} (${types.join(", ")})` : "0" };
+}
+
+async function callTelegramApi(env, method, payload) {
+  const token = env.BOT_TOKEN;
+  if (!token) {
+    throw new Error("Missing BOT_TOKEN secret");
+  }
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    console.error(`Telegram API ${method} failed (${res.status}):`, errText.slice(0, 300));
+  }
+  return res;
+}
+
+async function sendTelegramMessage(env, chatId, text, replyMarkup = undefined) {
+  const chunks = splitMessage(text, TELEGRAM_CHUNK_LIMIT);
+  for (let i = 0; i < chunks.length; i += 1) {
+    const isLast = i === chunks.length - 1;
+    const body = {
+      chat_id: chatId,
+      text: chunks[i],
+      disable_web_page_preview: true,
+    };
+    if (isLast && replyMarkup) {
+      body.reply_markup = replyMarkup;
+    }
+    await callTelegramApi(env, "sendMessage", body);
+  }
+}
+
+async function askGeminiAssistant(env, userText) {
+  const apiKey = String(env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) return null;
+
+  const rawModel = String(env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  const model = /^[a-zA-Z0-9._-]{3,80}$/.test(rawModel) ? rawModel : DEFAULT_GEMINI_MODEL;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+        "User-Agent": "aistudio-build",
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: DARKVAULT_SYSTEM_PROMPT }],
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: String(userText || "").slice(0, 2000) }],
+          },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error(`Gemini API error (${res.status}):`, errBody.slice(0, 300));
+      return null;
+    }
+
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) return null;
+    const answer = parts
+      .map((p) => (typeof p?.text === "string" ? p.text : ""))
+      .join("")
+      .trim();
+    return answer || null;
+  } catch (err) {
+    console.error("Gemini fetch error:", err instanceof Error ? err.message : String(err));
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function normalizeMenuAction(rawText, callbackData = "") {
+  const cb = String(callbackData || "").trim();
+  if (cb === "menu:main") return "menu";
+  if (cb === "menu:download") return "download";
+  if (cb === "menu:site") return "site";
+  if (cb === "menu:feedback") return "feedback";
+  if (cb === "menu:about") return "about";
+  if (cb === "menu:cancel") return "cancel";
+
+  const text = String(rawText || "").trim();
+  const low = text.toLowerCase();
+  if (low === "/start" || low.startsWith("/start ") || low === "/menu" || low === "меню" || low === "главное меню") {
+    return "menu";
+  }
+  if (low === "/cancel" || low === "отмена" || low === BTN.CANCEL.toLowerCase()) {
+    return "cancel";
+  }
+  if (text === BTN.DOWNLOAD || low === "/download" || low === "скачать" || low === "скачать и запуск") {
+    return "download";
+  }
+  if (text === BTN.SITE_MODS || low === "/mods" || low === "/site" || low === "сайт и моды") {
+    return "site";
+  }
+  if (text === BTN.BUG_IDEA || low === "/bug" || low === "/idea" || low === "/feedback" || low === "баг или идея") {
+    return "feedback";
+  }
+  if (text === BTN.ABOUT || low === "/about" || low === "о проекте") {
+    return "about";
+  }
+  return null;
+}
+
+async function handleAction(env, chatId, userId, firstName, action) {
+  if (action === "menu") {
+    await clearUserState(env, userId);
+    await sendTelegramMessage(env, chatId, getMainMenuText(firstName), mainReplyKeyboard());
+    return;
+  }
+  if (action === "cancel") {
+    const prev = await getUserState(env, userId);
+    await clearUserState(env, userId);
+    const msg = prev
+      ? "Отправка обращения отменена. Возвращаю главное меню."
+      : "Вы в главном меню DARKVAULT.";
+    await sendTelegramMessage(env, chatId, msg, mainReplyKeyboard());
+    return;
+  }
+  if (action === "download") {
+    await clearUserState(env, userId);
+    await sendTelegramMessage(env, chatId, getDownloadText(), downloadInlineKeyboard());
+    return;
+  }
+  if (action === "site") {
+    await clearUserState(env, userId);
+    await sendTelegramMessage(env, chatId, getSiteModsText(), siteInlineKeyboard());
+    return;
+  }
+  if (action === "about") {
+    await clearUserState(env, userId);
+    await sendTelegramMessage(env, chatId, getAboutText(), aboutInlineKeyboard());
+    return;
+  }
+  if (action === "feedback") {
+    await setUserState(env, userId, { mode: "awaiting_feedback", createdAt: Date.now() });
+    await sendTelegramMessage(env, chatId, getFeedbackPromptText(), cancelReplyKeyboard());
+  }
+}
+
+async function handleFeedbackSubmission(env, msg, userId, chatId) {
+  const from = msg.from || {};
+  const fullName = [from.first_name, from.last_name].filter(Boolean).join(" ") || "Игрок";
+  const username = from.username ? `@${from.username}` : "без @username";
+  const bodyText = String(msg.text || msg.caption || "").trim();
+  const attachments = inspectTelegramAttachments(msg);
+  const osGuess = detectGamePlatformFromText(bodyText);
+
+  const adminReport =
+    `📩 НОВОЕ ОБРАЩЕНИЕ ПО DARKVAULT (Telegram)\n` +
+    `• Отправитель: ${fullName} (${username})\n` +
+    `• ID пользователя: ${userId} (чат: ${chatId})\n` +
+    `• Платформа мессенджера: Telegram\n` +
+    `• Упомянутая ОС: ${osGuess}\n` +
+    `• Вложений: ${attachments.summary}\n\n` +
+    `💬 Сообщение:\n${bodyText || "(без текста — отправлено только вложение)"}\n\n` +
+    `Ответить игроку: /reply ${chatId} <текст ответа>`;
+
+  const admins = getAdminIds(env);
+  for (const adminId of admins) {
+    await sendTelegramMessage(env, adminId, adminReport);
+    if (attachments.count > 0 && msg.message_id) {
+      await callTelegramApi(env, "copyMessage", {
+        chat_id: adminId,
+        from_chat_id: chatId,
+        message_id: msg.message_id,
+      });
+    }
+  }
+
+  await clearUserState(env, userId);
+  const userReply =
+    admins.length > 0
+      ? "✅ Спасибо! Ваше обращение отправлено разработчику. Если потребуется уточнение, ответ придёт прямо в этот чат."
+      : "✅ Сообщение принято. Возвращаю главное меню.";
+  await sendTelegramMessage(env, chatId, userReply, mainReplyKeyboard());
+}
+
+async function processTelegramUpdate(env, update) {
+  if (!update || typeof update !== "object") return;
+  if (await isDuplicateUpdate(env, update.update_id)) return;
+
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    if (cq.id) {
+      await callTelegramApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    }
+    const chatId = String(cq.message?.chat?.id || cq.from?.id || "");
+    const userId = String(cq.from?.id || chatId);
+    const firstName = String(cq.from?.first_name || "").trim();
+    if (!chatId) return;
+
+    const action = normalizeMenuAction("", cq.data || "");
+    if (action) {
+      await handleAction(env, chatId, userId, firstName, action);
+    }
+    return;
+  }
+
+  const msg = update.message;
+  if (!msg || !msg.chat) return;
+  const chatId = String(msg.chat.id);
+  const userId = String(msg.from?.id || chatId);
+  const firstName = String(msg.from?.first_name || "").trim();
+  const rawText = String(msg.text || msg.caption || "").trim();
+
+  // Команда администратора для ответа пользователю: /reply <chat_id> <текст>
+  if (rawText.startsWith("/reply ") && isAdminUser(env, userId, chatId)) {
+    const match = rawText.match(/^\/reply\s+(-?\d+)\s+([\s\S]+)$/);
+    if (!match) {
+      await sendTelegramMessage(env, chatId, "Формат: /reply <chat_id> <текст ответа>");
+      return;
+    }
+    const [, targetChatId, replyBody] = match;
+    await sendTelegramMessage(
+      env,
+      targetChatId,
+      `💬 Ответ разработчика DARKVAULT:\n\n${replyBody.trim()}`,
+      mainReplyKeyboard()
+    );
+    await sendTelegramMessage(env, chatId, `✅ Ответ отправлен пользователю ${targetChatId}.`);
+    return;
+  }
+
+  const action = normalizeMenuAction(rawText);
+  if (action) {
+    await handleAction(env, chatId, userId, firstName, action);
+    return;
+  }
+
+  const state = await getUserState(env, userId);
+  if (state?.mode === "awaiting_feedback") {
+    await handleFeedbackSubmission(env, msg, userId, chatId);
+    return;
+  }
+
+  // Свободный вопрос — пробуем Gemini API, иначе направляем в меню
+  if (rawText) {
+    const aiAnswer = await askGeminiAssistant(env, rawText);
+    if (aiAnswer) {
+      await sendTelegramMessage(env, chatId, aiAnswer, mainReplyKeyboard());
+      return;
+    }
+  }
+
+  const fallbackText = env.GEMINI_API_KEY
+    ? `Сейчас ИИ-ассистент временно недоступен. Пожалуйста, воспользуйтесь кнопками меню ниже или нажмите «${BTN.BUG_IDEA}», чтобы написать разработчику напрямую.`
+    : `Я помогу скачать DARKVAULT, найти моды или передать сообщение разработчику.\n\nВыберите раздел в меню ниже или нажмите «${BTN.BUG_IDEA}», если хотите задать вопрос автору игры напрямую.`;
+  await sendTelegramMessage(env, chatId, fallbackText, mainReplyKeyboard());
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (request.method === "GET") {
+      return jsonResponse({
+        ok: true,
+        service: "darkvault-telegram-worker",
+        kvEnabled: Boolean(env.BOT_KV),
+        geminiEnabled: Boolean(env.GEMINI_API_KEY),
+        path: url.pathname,
+      });
+    }
+
+    if (request.method !== "POST") {
+      return new Response("Method Not Allowed", { status: 405 });
+    }
+
+    if (env.WEBHOOK_SECRET) {
+      const providedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+      if (!timingSafeEqual(providedSecret, env.WEBHOOK_SECRET)) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+    }
+
+    let update;
+    try {
+      update = await request.json();
+    } catch (_) {
+      return new Response("Bad Request", { status: 400 });
+    }
+
+    const work = processTelegramUpdate(env, update).catch((err) => {
+      console.error("Telegram Worker unhandled error:", err instanceof Error ? err.message : String(err));
+    });
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(work);
+    } else {
+      await work;
+    }
+
+    return jsonResponse({ ok: true });
+  },
+};

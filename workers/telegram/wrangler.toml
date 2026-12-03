@@ -1,0 +1,19 @@
+name = "darkvault-telegram-bot"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GEMINI_MODEL = "gemini-4-hydrogen"
+# ADMIN_ID = "ВАШ_TELEGRAM_ID"
+
+# Опционально: подключите Cloudflare KV для сохранения состояния «Баг или идея» с TTL и защиты от дублей.
+# Создайте namespace командой: npx wrangler kv namespace create BOT_KV
+# [[kv_namespaces]]
+# binding = "BOT_KV"
+# id = "ВСТАВЬТЕ_KV_NAMESPACE_ID"
+
+# Секреты задаются только через `wrangler secret put` (не храните их в этом файле):
+# npx wrangler secret put BOT_TOKEN
+# npx wrangler secret put ADMIN_ID
+# npx wrangler secret put WEBHOOK_SECRET      # опционально
+# npx wrangler secret put GEMINI_API_KEY      # опционально

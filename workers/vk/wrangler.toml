@@ -1,0 +1,20 @@
+name = "darkvault-vk-bot"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+VK_GROUP_ID = "243946710"
+VK_CONFIRMATION = "0375280e"
+ADMIN_VK_ID = "886852151"
+GEMINI_MODEL = "gemini-4-hydrogen"
+
+# Опционально: подключите Cloudflare KV для сохранения состояния «Баг или идея» с TTL и дедупликации event_id.
+# Создайте namespace командой: npx wrangler kv namespace create BOT_KV
+# [[kv_namespaces]]
+# binding = "BOT_KV"
+# id = "ВСТАВЬТЕ_KV_NAMESPACE_ID"
+
+# Секреты задаются только через `wrangler secret put` (не храните их в этом файле):
+# npx wrangler secret put VK_GROUP_TOKEN
+# npx wrangler secret put VK_SECRET
+# npx wrangler secret put GEMINI_API_KEY      # опционально
