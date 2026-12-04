@@ -2022,8 +2022,8 @@ class Room:
         top_face = pygame.Rect(outer_rect.x, outer_rect.y, outer_rect.w, arena.y - outer_rect.y)
         pygame.draw.rect(surf, wall_top, top_face, border_top_left_radius=12, border_top_right_radius=12)
 
-        mortar = (max(4, wall_top[0] - 14), max(4, wall_top[1] - 14), max(4, wall_top[2] - 14))
-        hi_brick = (min(220, wall_top[0] + 12), min(220, wall_top[1] + 12), min(220, wall_top[2] + 12))
+        mortar = (max(6, wall_top[0] - 20), max(6, wall_top[1] - 20), max(6, wall_top[2] - 20))
+        hi_brick = (min(228, wall_top[0] + 18), min(228, wall_top[1] + 18), min(228, wall_top[2] + 18))
         row_h = 18
         for row_i, by in enumerate(range(outer_rect.y + 4, arena.y - 4, row_h)):
             offset = 28 if row_i % 2 == 1 else 0
@@ -2031,19 +2031,19 @@ class Room:
             for bx in range(outer_rect.x + 12 + offset, outer_rect.right - 16, 62):
                 bw = min(56, outer_rect.right - 12 - bx)
                 if bw > 14:
-                    shade = wall_top[0] + self.rng.randint(-4, 5)
+                    shade = wall_top[0] + self.rng.randint(-5, 7)
                     pygame.draw.rect(surf, (shade, shade, shade), (bx + 1, by + 1, bw - 2, min(row_h - 2, arena.y - by - 2)), border_radius=2)
                     pygame.draw.line(surf, hi_brick, (bx + 2, by + 1), (bx + bw - 3, by + 1), 1)
                     pygame.draw.line(surf, mortar, (bx, by), (bx, min(by + row_h, arena.y)), 1)
 
         for sx in (arena.x - 36, arena.right):
             for by in range(arena.y, arena.bottom - 8, 28):
-                shade = wall[0] + self.rng.randint(3, 11)
+                shade = wall[0] + self.rng.randint(5, 15)
                 pygame.draw.rect(surf, (shade, shade, shade), (sx + 2, by + 1, 32, 26), border_radius=2)
                 pygame.draw.line(surf, hi_brick, (sx + 3, by + 2), (sx + 32, by + 2), 1)
 
         for bx in range(arena.x, arena.right - 12, 54):
-            shade = wall[0] + self.rng.randint(4, 12)
+            shade = wall[0] + self.rng.randint(6, 16)
             pygame.draw.rect(surf, (shade, shade, shade), (bx + 1, arena.bottom + 2, 50, 32), border_radius=2)
             pygame.draw.line(surf, hi_brick, (bx + 2, arena.bottom + 3), (bx + 48, arena.bottom + 3), 1)
 
@@ -2079,17 +2079,18 @@ class Room:
                     dx_n = abs((sx + tw * 0.5) - arena.centerx) / max(1.0, arena.w * 0.5)
                     dy_n = abs((y + th * 0.5) - arena.centery) / max(1.0, arena.h * 0.5)
                     rad_n = min(1.0, math.hypot(dx_n, dy_n) * 0.78)
-                    center_lift = int(round(5.0 * (1.0 - rad_n * rad_n)))
-                    jitter = self.rng.randint(-4, 4)
-                    lum = int(clamp(base_lum + jitter + center_lift, 8, 220))
+                    center_lift = int(round(8.0 * (1.0 - rad_n * rad_n)))
+                    jitter = self.rng.randint(-6, 7)
+                    lum = int(clamp(base_lum + jitter + center_lift, 14, 224))
                     pygame.draw.rect(surf, (lum, lum, lum), (sx + 1, y + 1, tw - 2, th - 2), border_radius=4)
-                    hi = min(230, lum + 5)
-                    lo = max(4, lum - 7)
+                    hi = min(238, lum + 11)
+                    lo = max(6, lum - 13)
                     pygame.draw.line(surf, (hi, hi, hi), (sx + 3, y + 2), (sx + tw - 4, y + 2), 1)
                     pygame.draw.line(surf, (lo, lo, lo), (sx + 3, y + th - 2), (sx + tw - 4, y + th - 2), 1)
+                    pygame.draw.line(surf, (lo, lo, lo), (sx + 1, y + 2), (sx + 1, y + th - 2), 1)
 
                     roll = self.rng.random()
-                    if roll < 0.24:
+                    if roll < 0.28:
                         cx1 = sx + self.rng.randint(8, max(9, tw - 12))
                         cy1 = y + self.rng.randint(8, max(9, th - 10))
                         cx2 = clamp(cx1 + self.rng.randint(-14, 14), sx + 3, sx + tw - 4)
@@ -2097,8 +2098,8 @@ class Room:
                         pygame.draw.line(surf, (lo, lo, lo), (cx1, cy1), (cx2, cy2), 1)
                         if self.rng.random() < 0.45:
                             pygame.draw.line(surf, (lo, lo, lo), (cx2, cy2), (cx2 + self.rng.randint(-7, 7), cy2 + self.rng.randint(-5, 5)), 1)
-                    elif roll < 0.30 and tw > 28:
-                        pygame.draw.circle(surf, (lo + 2, lo + 2, lo + 2), (sx + tw // 2, y + th // 2), 4, 1)
+                    elif roll < 0.36 and tw > 28:
+                        pygame.draw.circle(surf, (lo + 3, lo + 3, lo + 3), (sx + tw // 2, y + th // 2), 4, 1)
                 x += span
             y += row_h
             row_idx += 1
@@ -2163,8 +2164,8 @@ class Room:
         self._draw_floor_masonry(surf, arena, fa, fb)
 
         ao = pygame.Surface((arena.w, arena.h), pygame.SRCALPHA)
-        for i in range(30):
-            a = int(146 * ((30 - i) / 30.0) ** 2.1)
+        for i in range(18):
+            a = int(78 * ((18 - i) / 18.0) ** 2.0)
             pygame.draw.rect(ao, (0, 0, 0, a), (i, i, max(1, arena.w - i * 2), max(1, arena.h - i * 2)), 1)
         surf.blit(ao, arena.topleft)
         pygame.draw.rect(surf, trim, arena, 2)

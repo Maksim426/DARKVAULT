@@ -387,8 +387,8 @@ class TestLanCoop(unittest.TestCase):
         from i18n import TEXTS
         from settings import GAME_VERSION, TITLE
 
-        self.assertEqual(GAME_VERSION, "Alpha 1.0")
-        self.assertIn("Alpha 1.0", TITLE)
+        self.assertEqual(GAME_VERSION, "Alpha 1.2")
+        self.assertIn("Alpha 1.2", TITLE)
         self.assertEqual(len(CHRONICLE_CHAPTERS), 12)
         for ch in CHRONICLE_CHAPTERS:
             self.assertTrue(len(ch.get("title", "")) >= 6)

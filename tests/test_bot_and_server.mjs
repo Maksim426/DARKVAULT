@@ -20,7 +20,7 @@ test("createBotStore persists mods, download counts, and support tickets atomica
   const dir = makeTempDataDir();
   try {
     const store1 = createBotStore(dir);
-    assert.equal(store1.listMods({ status: "approved" }).length, 3);
+    assert.equal(store1.listMods({ status: "approved" }).length, 8);
 
     const bad = store1.publishMod({
       title: "Bad Mod",
@@ -58,7 +58,7 @@ test("createBotStore persists mods, download counts, and support tickets atomica
 
     // Re-open store from disk to verify persistence
     const store2 = createBotStore(dir);
-    assert.equal(store2.listMods({ status: "approved" }).length, 4);
+    assert.equal(store2.listMods({ status: "approved" }).length, 9);
     const reloadedMod = store2.getModByIdOrFilename("obsidian_heart.py");
     assert.equal(reloadedMod.downloads, 1);
 
@@ -233,6 +233,13 @@ test("Express server API serves mods, support tickets, and authenticates TG/VK w
     assert.equal(dlRes.status, 200);
     const dlText = await dlRes.text();
     assert.ok(dlText.includes("def on_register(api):"));
+
+    const rawRes = await fetch(`${base}/api/mods/${pubData.mod.id}/raw`);
+    assert.equal(rawRes.status, 200);
+    assert.equal(rawRes.headers.get("x-darkvault-filename"), "api_sync_relic.py");
+    assert.equal(rawRes.headers.get("access-control-allow-origin"), "*");
+    const rawText = await rawRes.text();
+    assert.ok(rawText.includes("def on_register(api):"));
 
     // Support ticket create & lookup
     const supRes = await fetch(`${base}/api/support`, {

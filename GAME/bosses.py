@@ -249,6 +249,14 @@ _TELEPORT_BOSS_KEYS = {
     "blue_baby",
     "the_lamb",
     "forsaken",
+    "pin",
+    "gemini",
+    "polycephalus",
+    "wretched",
+    "stain",
+    "dark_one",
+    "isaac_boss",
+    "lust",
 }
 
 _GRAVITY_PULL_KEYS = {
@@ -862,6 +870,7 @@ class BossBase:
         self.steals_coins = boss_key == "greed"
         self.segments = [(self.x - i * 16, self.y) for i in range(6)]
         self.telegraph_r = 0.0
+        self.blink_telegraph_timer = 0.0
         self.telegraph_lines = []
 
         # Expressive animation & pre-movement face state
@@ -881,17 +890,19 @@ class BossBase:
         self.attack_expr_timer = 0.0
         self.dash_trail_cd = 0.0
 
-        # Unique per-boss signature profile, dialogue, arena walls & laser beams
+        # Unique per-boss signature profile, combat archetype, dialogue, arena walls & laser beams
         self.profile = get_boss_profile(boss_key)
+        self.combat_role = self.profile.get("combat_role", "cardinal")
         self.beams = []
         self.spawned_walls = []
         self.speech_text = ""
         self.speech_timer = 0.0
         self.intro_spoken = False
         self.phase_flash_timer = 0.0
-        self.sig_cd = random.uniform(72.0, 102.0)
-        self.beam_cd = random.uniform(108.0, 152.0)
-        self.wall_cd = random.uniform(160.0, 215.0)
+        self.sig_cd = random.uniform(42.0, 66.0)
+        self.beam_cd = random.uniform(62.0, 92.0) if self.combat_role == "cardinal" else random.uniform(108.0, 152.0)
+        self.wall_cd = random.uniform(36.0, 56.0) if self.combat_role == "builder" else random.uniform(155.0, 210.0)
+        self.blink_cd = random.uniform(54.0, 78.0) if self.combat_role == "teleporter" else 105.0
         self._last_room = None
 
     def say(self, text_pair, duration=155.0):
@@ -1025,6 +1036,14 @@ class BossBase:
                 s_spd = spd + seg * 0.75
                 projectiles.append(EnemyProjectile(self.x + ca * (seg * 12), self.y + sa * (seg * 12), ca * s_spd, sa * s_spd, radius=7.5))
 
+    def _fire_cardinal_salvo(self, projectiles, diag=False, spd=5.4):
+        """Shoot 4-way sideways/cardinal (or diagonal) triple-bolt bursts for directional shooter bosses."""
+        base_angles = [math.pi * 0.25 + i * (math.pi * 0.5) for i in range(4)] if diag else [i * (math.pi * 0.5) for i in range(4)]
+        for base in base_angles:
+            for off in (-0.14, 0.0, 0.14):
+                a = base + off
+                projectiles.append(EnemyProjectile(self.x, self.y, math.cos(a) * spd, math.sin(a) * spd, radius=6.5))
+
     def _fire_homing_orbs(self, projectiles, count=3, spd=3.5):
         for i in range(count):
             a = self.age + i * (2.0 * math.pi / max(1, count))
@@ -1147,6 +1166,8 @@ class BossBase:
             self.orbital_hit_cd = max(0.0, self.orbital_hit_cd - dt)
         if self.blink_cd > 0:
             self.blink_cd = max(0.0, self.blink_cd - dt)
+        if self.blink_telegraph_timer > 0:
+            self.blink_telegraph_timer = max(0.0, self.blink_telegraph_timer - dt)
         if self.roar_timer > 0:
             self.roar_timer = max(0.0, self.roar_timer - dt)
         if self.attack_expr_timer > 0:
@@ -1242,18 +1263,25 @@ class BossBase:
 
             wall_pat = self.profile.get("wall_pattern", "none")
             wall_min = int(self.profile.get("wall_min_phase", 2))
-            walls_enabled = (wall_pat != "none" and (self.phase >= wall_min or self.floor_level >= 3)) or (self.floor_level >= 4 and self.phase >= 2)
+            walls_enabled = (self.combat_role == "builder") or (wall_pat != "none" and (self.phase >= wall_min or self.floor_level >= 3)) or (self.floor_level >= 4 and self.phase >= 2)
             if walls_enabled:
                 self.wall_cd -= dt
-                if self.wall_cd <= 0 and len(self.spawned_walls) < 4:
+                if self.wall_cd <= 0 and len(self.spawned_walls) < 6:
                     self.spawn_arena_walls(room, player, wall_pat if wall_pat != "none" else "pillars")
-                    self.wall_cd = max(165.0, 260.0 - self.phase * 20.0)
+                    self._fire_ring(enemy_projectiles, 6 + self.phase * 2, 4.4, offset=self.age)
+                    self.wall_cd = max(135.0, 215.0 - self.phase * 20.0) if self.combat_role == "builder" else max(165.0, 260.0 - self.phase * 20.0)
 
-        if self.phase == 3 and self.boss_key in _TELEPORT_BOSS_KEYS and self.blink_cd <= 0 and not self.airborne and self.windup_timer <= 0:
+        can_blink = (self.combat_role == "teleporter") or (self.phase >= 3 and self.boss_key in _TELEPORT_BOSS_KEYS)
+        if can_blink and self.blink_cd <= 0 and not self.airborne and self.windup_timer <= 0:
             self._safe_blink(player)
-            self._fire_shockwave_ring(enemy_projectiles, 10, 4.9)
-            self.attack_expr_timer = 16.0
-            self.blink_cd = 135.0
+            self.blink_telegraph_timer = 14.0
+            self.telegraph_r = self.radius * 1.65
+            self._fire_shockwave_ring(enemy_projectiles, 8 + self.phase * 2, 4.7)
+            self._fire_aimed(enemy_projectiles, player.x, player.y, 3, 0.22, 5.2)
+            self.attack_expr_timer = 18.0
+            if not self._preview_silent:
+                play_sound("teleport", min_interval=0.22)
+            self.blink_cd = max(84.0, 128.0 - self.phase * 14.0)
 
         if self.phase == 3 and self.boss_key in _GRAVITY_PULL_KEYS and 60 < dist < 245:
             pr = player.get_effective_radius()
@@ -1304,7 +1332,11 @@ class BossBase:
             return
 
         self.state_timer -= dt
-        self.telegraph_r = 0.0
+        self.telegraph_r = (
+            self.radius * 1.65 * max(0.45, self.blink_telegraph_timer / 14.0)
+            if self.blink_telegraph_timer > 0
+            else 0.0
+        )
         self.telegraph_lines = []
         phase_spd = 1.0 + (self.phase - 1) * 0.14
 
@@ -1362,11 +1394,19 @@ class BossBase:
                 if self.state_timer <= 0:
                     self.attack_cycle = (self.attack_cycle + 1) % 3
                     if self.attack_cycle == 0:
-                        self._begin_windup("leap", 18, ux, uy, "ring")
+                        if self.combat_role == "thrower":
+                            self._begin_windup("mortar", 16, ux, uy, "ring")
+                        elif self.combat_role == "cardinal":
+                            self._begin_windup("beam_plus", 18, ux, uy, "beam", diag=False)
+                        else:
+                            self._begin_windup("leap", 18, ux, uy, "ring")
                     elif self.attack_cycle == 1:
                         self._begin_windup("mortar", 16, ux, uy, "ring")
                     else:
-                        self._begin_windup("predictive", 14, ux, uy, "ring")
+                        if self.combat_role == "cardinal":
+                            self._begin_windup("beam_x", 18, ux, uy, "beam", diag=True)
+                        else:
+                            self._begin_windup("predictive", 14, ux, uy, "ring")
 
         elif self.style in ("charger", "horseman"):
             speed_mag = math.hypot(self.vx, self.vy)
@@ -1382,13 +1422,18 @@ class BossBase:
                 else:
                     self.attack_cycle = (self.attack_cycle + 1) % 3
                     if self.attack_cycle == 0:
-                        self.combo_rem = 2 if self.phase >= 3 else (1 if self.phase >= 2 else 0)
-                        self._begin_windup("dash", 18, ux, uy, "dash")
+                        if self.combat_role == "thrower":
+                            self._begin_windup("mortar", 15, ux, uy, "ring")
+                        elif self.combat_role == "cardinal":
+                            self._begin_windup("beam_plus", 18, ux, uy, "beam", diag=False)
+                        else:
+                            self.combo_rem = 2 if self.phase >= 3 else (1 if self.phase >= 2 else 0)
+                            self._begin_windup("dash", 18, ux, uy, "dash")
                     elif self.attack_cycle == 1:
-                        self._begin_windup("predictive", 15, ux, uy, "ring")
+                        self._begin_windup("mortar" if self.combat_role == "thrower" else "predictive", 15, ux, uy, "ring")
                     else:
-                        if self.phase >= 2:
-                            self._begin_windup("beam_x", 20, ux, uy, "beam", diag=True)
+                        if self.phase >= 2 or self.combat_role == "cardinal":
+                            self._begin_windup("beam_x", 18, ux, uy, "beam", diag=True)
                         else:
                             self._begin_windup("mortar", 16, ux, uy, "ring")
             self.x += self.vx * dt
@@ -1523,11 +1568,19 @@ class BossBase:
             if self.state_timer <= 0:
                 self.attack_cycle = (self.attack_cycle + 1) % 3
                 if self.attack_cycle == 0:
-                    self._begin_windup("dash", 16, ux, uy, "dash")
+                    if self.combat_role == "cardinal":
+                        self._begin_windup("beam_plus", 18, ux, uy, "beam", diag=False)
+                    elif self.combat_role == "thrower":
+                        self._begin_windup("mortar", 15, ux, uy, "ring")
+                    else:
+                        self._begin_windup("dash", 16, ux, uy, "dash")
                 elif self.attack_cycle == 1:
                     self._begin_windup("mortar", 16, ux, uy, "ring")
                 else:
-                    self._begin_windup("predictive", 14, ux, uy, "ring")
+                    if self.combat_role == "cardinal":
+                        self._begin_windup("beam_x", 18, ux, uy, "beam", diag=True)
+                    else:
+                        self._begin_windup("predictive", 14, ux, uy, "ring")
 
         # Update dynamic facial expression from current state
         if self.hit_flash > 2.5:
@@ -1841,9 +1894,9 @@ class BossBase:
         elif sig_id in ("void_orbs", "abyss_pits", "orbital_shields"):
             self._fire_homing_orbs(enemy_projectiles, count=2 + self.phase, spd=3.5)
             self._fire_ring(enemy_projectiles, 8, 4.4, offset=self.age)
-        elif sig_id in ("ghost_barrage", "bone_ring_beam", "skeletal_beam", "forsaken"):
+        elif sig_id in ("ghost_barrage", "bone_ring_beam", "skeletal_beam"):
             self.spawn_beam_pattern(player, "quad_spin" if self.phase >= 2 else "cross", room=room)
-            self._fire_ring(enemy_projectiles, 8, 4.1, offset=self.age)
+            self._fire_cardinal_salvo(enemy_projectiles, diag=False, spd=5.2)
         elif sig_id in ("web_snare", "silk_barrage"):
             self._fire_ring(enemy_projectiles, 10, 4.8, offset=0.0)
             self._fire_predictive(enemy_projectiles, player, 4, 0.22, 5.5)
@@ -1853,6 +1906,9 @@ class BossBase:
         elif sig_id in ("plague_wake", "blight_mortar", "toxic_spores"):
             self._fire_mortar_barrage(enemy_projectiles, player, count=3 + self.phase, blast_radius=56.0)
             self._fire_ring(enemy_projectiles, 8, 3.6, offset=self.age)
+        elif self.combat_role == "cardinal" and sig_id in ("swarm_cough", "twin_orbit_nova", "flame_helix"):
+            self._fire_cardinal_salvo(enemy_projectiles, diag=(self.phase >= 2), spd=5.4)
+            self._fire_ring(enemy_projectiles, 8, 4.2, offset=self.age)
         elif sig_id in ("necrotic_homing", "void_tears"):
             self._fire_homing_orbs(enemy_projectiles, count=3 + self.phase, spd=3.6)
             self._fire_spiral(enemy_projectiles, arms=4, waves=2, spd=4.2)

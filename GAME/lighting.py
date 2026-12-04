@@ -211,10 +211,9 @@ class LightingSystem:
         spw, sph = self._desired_shadow_size()
         self.shadow_px_w = spw
         self.shadow_px_h = sph
-        self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h), pygame.SRCALPHA)
+        self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h))
         self._scaled_light = pygame.Surface((self.width, self.height))
-        self._display_converted = False
-        self._last_buf_sig = None
+        self.reset_display_formats()
         self._silhouette_cache.clear()
 
     def reset_display_formats(self):
@@ -601,11 +600,14 @@ class LightingSystem:
 
         scale_fn = pygame.transform.smoothscale if self._is_ultra_pc() else pygame.transform.scale
         if self._shadow_scaled_buf.get_size() == (self.lw, self.lh) and self._shadow_scaled_buf.get_bitsize() == self.shadow_buf.get_bitsize():
-            scale_fn(self.shadow_buf, (self.lw, self.lh), self._shadow_scaled_buf)
-            self.light_buf.blit(self._shadow_scaled_buf, (0, 0), special_flags=pygame.BLEND_MULT)
-        else:
-            scaled_sh = scale_fn(self.shadow_buf, (self.lw, self.lh))
-            self.light_buf.blit(scaled_sh, (0, 0), special_flags=pygame.BLEND_MULT)
+            try:
+                scale_fn(self.shadow_buf, (self.lw, self.lh), self._shadow_scaled_buf)
+                self.light_buf.blit(self._shadow_scaled_buf, (0, 0), special_flags=pygame.BLEND_MULT)
+                return
+            except Exception:
+                pass
+        scaled_sh = scale_fn(self.shadow_buf, (self.lw, self.lh))
+        self.light_buf.blit(scaled_sh, (0, 0), special_flags=pygame.BLEND_MULT)
 
     def render(
         self,
@@ -622,16 +624,16 @@ class LightingSystem:
         cfg = self._sync_quality_buffers()
         self._ensure_display_formats(screen)
         fuel = clamp(lantern_fuel, 0.14, 1.75)
-        base_amb = room.theme.get("ambient", 0.34)
-        amb = int(clamp(round(255 * base_amb * (0.42 + 0.58 * min(1.0, fuel))), 18, 136))
+        base_amb = room.theme.get("ambient", 0.46)
+        amb = int(clamp(round(255 * base_amb * (0.56 + 0.44 * min(1.0, fuel))), 62, 176))
         if not cfg.get("vignette", True):
-            amb = min(160, amb + 28)
+            amb = min(196, amb + 24)
         self.light_buf.fill((amb, amb, amb))
 
         q_t = int(time_acc * 0.5) * 2.0
         flicker = 1.0 + 0.024 * math.sin(q_t * 0.19) + 0.010 * math.sin(q_t * 0.47)
-        main_rad = clamp(332.0 * fuel * flicker, 135.0, 595.0)
-        main_lum = int(clamp(204 * (0.48 + 0.52 * min(1.0, fuel)), 96, 224))
+        main_rad = clamp(348.0 * fuel * flicker, 150.0, 610.0)
+        main_lum = int(clamp(216 * (0.52 + 0.48 * min(1.0, fuel)), 112, 232))
         self._blit_light(focus_x, focus_y, main_rad, main_lum)
         if self._is_ultra_pc():
             self._blit_light(focus_x, focus_y, main_rad * 0.36, int(main_lum * 0.22))
@@ -711,7 +713,7 @@ class LightingSystem:
                 self._blit_light(lx, ly, max(85.0, lrad * 1.25), int(clamp(lalpha * 0.74, 40, 175)))
 
         if cfg.get("vignette", True):
-            vig_str = int(clamp(168 - 34 * min(1.0, fuel), 115, 195))
+            vig_str = int(clamp(124 - 28 * min(1.0, fuel), 68, 140))
             self.light_buf.blit(_vignette_surf(self.lw, self.lh, vig_str), (0, 0))
 
         if self.lw == self.width and self.lh == self.height:
@@ -724,7 +726,10 @@ class LightingSystem:
             )
             scale_fn = pygame.transform.smoothscale if use_smooth else pygame.transform.scale
             if self._scaled_light.get_bitsize() == self.light_buf.get_bitsize() and self._scaled_light.get_size() == (self.width, self.height):
-                scale_fn(self.light_buf, (self.width, self.height), self._scaled_light)
+                try:
+                    scale_fn(self.light_buf, (self.width, self.height), self._scaled_light)
+                except Exception:
+                    self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))
             else:
                 self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))
             screen.blit(self._scaled_light, (0, 0), special_flags=pygame.BLEND_MULT)

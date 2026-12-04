@@ -16,10 +16,23 @@ const COMMUNITY_SEED_FILENAMES = new Set([
   "abyss_vortex_pack.py",
   "coop_sync_blessings.py",
   "stealth_phantom_challenge.py",
+  "lantern_warden_pact.py",
+  "echo_ricochet_arsenal.py",
+  "iron_bastion_protocol.py",
+  "void_blink_relic.py",
+  "alchemist_loot_forge.py",
 ]);
 
 export const MAX_BOT_DOC_BYTES = 64 * 1024;
 export const SUPPORT_TICKET_PATTERN = /^DV-[A-F0-9]{8}$/;
+
+function inferSeedCategory(filename) {
+  const fn = String(filename || "").toLowerCase();
+  if (fn.includes("coop")) return "coop";
+  if (fn.includes("bastion")) return "hero";
+  if (fn.includes("relic") || fn.includes("arsenal") || fn.includes("forge")) return "item";
+  return "gameplay";
+}
 
 function createSeededMods() {
   return DEFAULT_MODS.filter((m) => COMMUNITY_SEED_FILENAMES.has(m.filename)).map((m) => {
@@ -31,7 +44,7 @@ function createSeededMods() {
       authorName: authorMatch ? authorMatch[1] : "DarkVault",
       title: m.title,
       filename: m.filename,
-      category: m.filename.includes("coop") ? "coop" : "gameplay",
+      category: inferSeedCategory(m.filename),
       version: verMatch ? verMatch[1] : "1.0",
       description: m.desc,
       moderatorNote: "",

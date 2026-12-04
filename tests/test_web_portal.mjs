@@ -9,12 +9,21 @@ import {
   sanitizeModFilename,
 } from '../web_mod_editor.mjs';
 
-test('DEFAULT_MODS includes all 5 game & community mods with valid syntax', () => {
-  assert.equal(DEFAULT_MODS.length, 5);
+test('DEFAULT_MODS includes all 10 game & community mods with valid syntax', () => {
+  assert.equal(DEFAULT_MODS.length, 10);
   for (const mod of DEFAULT_MODS) {
     const check = validatePythonLikeSyntax(mod.code);
     assert.equal(check.valid, true, `Syntax errors in ${mod.filename}: ${check.errors.join('; ')}`);
     assert.ok(check.hooks.length >= 1, `Expected at least one hook in ${mod.filename}`);
+  }
+  for (const fn of [
+    'lantern_warden_pact.py',
+    'echo_ricochet_arsenal.py',
+    'iron_bastion_protocol.py',
+    'void_blink_relic.py',
+    'alchemist_loot_forge.py',
+  ]) {
+    assert.ok(DEFAULT_MODS.some((m) => m.filename === fn), `Missing ${fn} in DEFAULT_MODS`);
   }
 });
 
@@ -69,7 +78,7 @@ test('mergeStoredMods keeps user edits and seeds newly added community mods', ()
     },
   ];
   const merged = mergeStoredMods(legacySaved, DEFAULT_MODS);
-  assert.equal(merged.length, 6);
+  assert.equal(merged.length, 11);
   assert.equal(merged[0].enabled, false);
   assert.equal(merged[0].title, 'Quick Boost Edited');
   assert.ok(merged.some((m) => m.filename === 'abyss_vortex_pack.py'));
@@ -192,7 +201,7 @@ test('web_local_moderation.mjs supports local anketa CRUD, approval catalog, and
   };
 
   const seeds = getSeededCommunityCatalog();
-  assert.equal(seeds.length, 3);
+  assert.equal(seeds.length, 8);
 
   const created = createLocalSubmission(
     {
@@ -235,7 +244,7 @@ test('web_local_moderation.mjs supports local anketa CRUD, approval catalog, and
   assert.equal(approved.reviewComment, 'Готово для игры');
 
   const catalog = getApprovedCatalogMods(loadLocalSubmissions(mockStorage));
-  assert.equal(catalog.length, 4);
+  assert.equal(catalog.length, 9);
   assert.equal(catalog[0].filename, 'shadow_relic.py');
 
   const jsonExport = JSON.parse(buildSubmissionAnketaJson(approved));
@@ -273,6 +282,8 @@ test('index.html has zero Firebase runtime imports and Vite LICENSE middleware i
   assert.ok(html.includes('tab-btn-bots'), 'index.html should include Bots & Support tab');
   assert.ok(html.includes('panel-bots'), 'index.html should include Bots & Support panel');
   assert.ok(html.includes('/api/support'), 'index.html should connect support form to /api/support');
+  assert.ok(html.includes('buildShareModCode'), 'index.html should build DVMOD share codes');
+  assert.ok(html.includes('/raw`'), 'index.html should build raw .py game links');
 });
 
 

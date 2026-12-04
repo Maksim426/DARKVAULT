@@ -791,7 +791,7 @@
       <div class="mod-loader-header">
         <div>
           <h2 id="code-editor-heading">Редактор кода &amp; Анкеты модов</h2>
-          <span class="meta" id="mod-status-text">Активных модов: 5 / 5</span>
+          <span class="meta" id="mod-status-text">Активных модов: 10 / 10</span>
         </div>
         <div class="header-controls">
           <button type="button" id="btn-open-help" class="btn btn-secondary btn-sm">Справка API</button>
@@ -827,9 +827,12 @@
       </div>
 
       <div id="panel-approved" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-approved" hidden>
-        <div class="mod-toolbar" style="margin-bottom: 12px;">
+        <div class="mod-toolbar" style="margin-bottom: 10px;">
           <label for="approved-search-input" class="sr-only">Поиск готовых модов</label>
           <input type="text" id="approved-search-input" class="mod-search" placeholder="Поиск среди готовых модов (Сайт · Telegram · ВК)..." />
+        </div>
+        <div class="mod-note-box" style="margin-bottom: 12px;">
+          Быстрый импорт в игру: нажмите <strong>Ссылка для игры</strong> или <strong>Код импорта</strong>, затем в игре откройте <strong>Редактор кода → + ИМПОРТ URL / КОД</strong>.
         </div>
         <div class="mod-list" id="approved-mods-list" data-testid="approved-mods-list"></div>
       </div>
@@ -1277,6 +1280,58 @@
       triggerTextDownload(filename, content, "text/x-python;charset=utf-8");
     }
 
+    function encodeUtf8Base64Url(text) {
+      const bytes = new TextEncoder().encode(String(text || ""));
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+
+    function buildShareModCode(sub) {
+      const code = buildGameReadyModFile(sub);
+      const payload = JSON.stringify({
+        filename: sub.filename || "community_mod.py",
+        title: sub.title || sub.filename || "Mod",
+        code,
+      });
+      return `DVMOD:${encodeUtf8Base64Url(payload)}`;
+    }
+
+    function getModRawLink(sub) {
+      const target = sub.id && String(sub.source || "") !== "community" && !String(sub.id).startsWith("sub_")
+        ? sub.id
+        : (sub.filename || sub.id || "mod.py");
+      return `${window.location.origin}/api/mods/${encodeURIComponent(target)}/raw`;
+    }
+
+    async function copyTextWithFeedback(text, btnEl, defaultLabel) {
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        }
+      } catch (_) {}
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;";
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand("copy");
+          ta.remove();
+        } catch (_) {}
+      }
+      btnEl.textContent = copied ? "Скопировано!" : "Ошибка буфера";
+      setTimeout(() => {
+        btnEl.textContent = defaultLabel;
+      }, 2000);
+    }
+
     function saveModsToStorage() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(modsData));
@@ -1600,19 +1655,35 @@
 
         controls.append(editBtn, reviewBtn, toEditorBtn, dlPyBtn, dlJsonBtn, deleteBtn);
       } else if (mode === "approved") {
+        const copyLinkBtn = document.createElement("button");
+        copyLinkBtn.type = "button";
+        copyLinkBtn.className = "btn btn-primary btn-sm";
+        copyLinkBtn.textContent = "Ссылка для игры";
+        copyLinkBtn.addEventListener("click", () => {
+          copyTextWithFeedback(getModRawLink(sub), copyLinkBtn, "Ссылка для игры");
+        });
+
+        const copyCodeBtn = document.createElement("button");
+        copyCodeBtn.type = "button";
+        copyCodeBtn.className = "btn btn-secondary btn-sm";
+        copyCodeBtn.textContent = "Код импорта";
+        copyCodeBtn.addEventListener("click", () => {
+          copyTextWithFeedback(buildShareModCode(sub), copyCodeBtn, "Код импорта");
+        });
+
         const addBtn = document.createElement("button");
         addBtn.type = "button";
         addBtn.className = "btn btn-secondary btn-sm";
-        addBtn.textContent = "Добавить в редактор";
+        addBtn.textContent = "В редактор";
         addBtn.addEventListener("click", () => loadSubmissionIntoEditor(sub));
 
         const dlBtn = document.createElement("button");
         dlBtn.type = "button";
-        dlBtn.className = "btn btn-primary btn-sm";
-        dlBtn.textContent = "Скачать .py для игры";
+        dlBtn.className = "btn btn-secondary btn-sm";
+        dlBtn.textContent = "Скачать .py";
         dlBtn.addEventListener("click", () => triggerPyDownload(sub.filename, buildGameReadyModFile(sub)));
 
-        controls.append(addBtn, dlBtn);
+        controls.append(copyLinkBtn, copyCodeBtn, addBtn, dlBtn);
       }
 
       row.append(left, controls);

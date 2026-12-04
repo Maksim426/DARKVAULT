@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import pygame
 import pygame.gfxdraw
 
@@ -76,88 +77,88 @@ ENDLESS_MODIFIERS = [
 
 FLOOR_THEMES = {
     1: {
-        "bg": (9, 9, 9),
-        "floor_a": (31, 31, 31),
-        "floor_b": (26, 26, 26),
-        "floor_speck": (42, 42, 42),
-        "wall": (15, 15, 15),
-        "wall_top": (38, 38, 38),
-        "wall_trim": (78, 78, 78),
-        "wall_inner": (102, 102, 102),
-        "rock": (86, 86, 86),
-        "rock_hi": (134, 134, 134),
-        "poop": (98, 98, 98),
-        "pit": (4, 4, 4),
-        "fog": (156, 156, 156),
-        "ambient": 0.38,
+        "bg": (16, 16, 16),
+        "floor_a": (56, 56, 56),
+        "floor_b": (46, 46, 46),
+        "floor_speck": (76, 76, 76),
+        "wall": (28, 28, 28),
+        "wall_top": (60, 60, 60),
+        "wall_trim": (108, 108, 108),
+        "wall_inner": (128, 128, 128),
+        "rock": (106, 106, 106),
+        "rock_hi": (156, 156, 156),
+        "poop": (114, 114, 114),
+        "pit": (6, 6, 6),
+        "fog": (168, 168, 168),
+        "ambient": 0.52,
         "tile_style": "ashlar",
     },
     2: {
-        "bg": (8, 8, 8),
-        "floor_a": (26, 26, 26),
-        "floor_b": (21, 21, 21),
-        "floor_speck": (38, 38, 38),
-        "wall": (13, 13, 13),
-        "wall_top": (32, 32, 32),
-        "wall_trim": (70, 70, 70),
-        "wall_inner": (92, 92, 92),
-        "rock": (78, 78, 78),
-        "rock_hi": (124, 124, 124),
-        "poop": (90, 90, 90),
-        "pit": (4, 4, 4),
-        "fog": (142, 142, 142),
-        "ambient": 0.33,
+        "bg": (14, 14, 14),
+        "floor_a": (50, 50, 50),
+        "floor_b": (40, 40, 40),
+        "floor_speck": (70, 70, 70),
+        "wall": (25, 25, 25),
+        "wall_top": (54, 54, 54),
+        "wall_trim": (98, 98, 98),
+        "wall_inner": (118, 118, 118),
+        "rock": (98, 98, 98),
+        "rock_hi": (148, 148, 148),
+        "poop": (106, 106, 106),
+        "pit": (6, 6, 6),
+        "fog": (156, 156, 156),
+        "ambient": 0.48,
         "tile_style": "cobbled",
     },
     3: {
-        "bg": (7, 7, 7),
-        "floor_a": (23, 23, 23),
-        "floor_b": (18, 18, 18),
-        "floor_speck": (34, 34, 34),
-        "wall": (11, 11, 11),
-        "wall_top": (28, 28, 28),
-        "wall_trim": (66, 66, 66),
-        "wall_inner": (88, 88, 88),
-        "rock": (74, 74, 74),
-        "rock_hi": (118, 118, 118),
-        "poop": (84, 84, 84),
-        "pit": (3, 3, 3),
-        "fog": (132, 132, 132),
-        "ambient": 0.29,
+        "bg": (13, 13, 13),
+        "floor_a": (46, 46, 46),
+        "floor_b": (36, 36, 36),
+        "floor_speck": (64, 64, 64),
+        "wall": (22, 22, 22),
+        "wall_top": (48, 48, 48),
+        "wall_trim": (92, 92, 92),
+        "wall_inner": (112, 112, 112),
+        "rock": (92, 92, 92),
+        "rock_hi": (140, 140, 140),
+        "poop": (100, 100, 100),
+        "pit": (5, 5, 5),
+        "fog": (148, 148, 148),
+        "ambient": 0.45,
         "tile_style": "catacomb",
     },
     4: {
-        "bg": (6, 6, 6),
-        "floor_a": (20, 20, 20),
-        "floor_b": (15, 15, 15),
-        "floor_speck": (31, 31, 31),
-        "wall": (10, 10, 10),
-        "wall_top": (25, 25, 25),
-        "wall_trim": (62, 62, 62),
-        "wall_inner": (84, 84, 84),
-        "rock": (70, 70, 70),
-        "rock_hi": (114, 114, 114),
-        "poop": (80, 80, 80),
-        "pit": (3, 3, 3),
-        "fog": (124, 124, 124),
-        "ambient": 0.26,
+        "bg": (11, 11, 11),
+        "floor_a": (42, 42, 42),
+        "floor_b": (33, 33, 33),
+        "floor_speck": (60, 60, 60),
+        "wall": (20, 20, 20),
+        "wall_top": (44, 44, 44),
+        "wall_trim": (86, 86, 86),
+        "wall_inner": (106, 106, 106),
+        "rock": (88, 88, 88),
+        "rock_hi": (134, 134, 134),
+        "poop": (96, 96, 96),
+        "pit": (4, 4, 4),
+        "fog": (140, 140, 140),
+        "ambient": 0.42,
         "tile_style": "obsidian",
     },
     5: {
-        "bg": (5, 5, 5),
-        "floor_a": (17, 17, 17),
-        "floor_b": (12, 12, 12),
-        "floor_speck": (28, 28, 28),
-        "wall": (8, 8, 8),
-        "wall_top": (22, 22, 22),
-        "wall_trim": (58, 58, 58),
-        "wall_inner": (80, 80, 80),
-        "rock": (66, 66, 66),
-        "rock_hi": (112, 112, 112),
-        "poop": (76, 76, 76),
-        "pit": (2, 2, 2),
-        "fog": (116, 116, 116),
-        "ambient": 0.23,
+        "bg": (10, 10, 10),
+        "floor_a": (38, 38, 38),
+        "floor_b": (29, 29, 29),
+        "floor_speck": (56, 56, 56),
+        "wall": (18, 18, 18),
+        "wall_top": (40, 40, 40),
+        "wall_trim": (82, 82, 82),
+        "wall_inner": (102, 102, 102),
+        "rock": (84, 84, 84),
+        "rock_hi": (130, 130, 130),
+        "poop": (92, 92, 92),
+        "pit": (4, 4, 4),
+        "fog": (132, 132, 132),
+        "ambient": 0.40,
         "tile_style": "abyss",
     },
 }
@@ -169,24 +170,24 @@ def get_floor_theme(level):
         return dict(FLOOR_THEMES[lv])
     base = dict(FLOOR_THEMES[((lv - 1) % 5) + 1])
     depth_shift = min(6, max(0, lv - 5))
-    base["ambient"] = max(0.19, base["ambient"] - depth_shift * 0.008)
+    base["ambient"] = max(0.34, base["ambient"] - depth_shift * 0.009)
     return base
 
 
 ROOM_COLOR_SCHEMES = {
-    "start": {"floor_a": (31, 31, 31), "floor_b": (26, 26, 26), "wall": (15, 15, 15), "trim": (82, 82, 82), "accent": (218, 218, 218)},
-    "normal": {"floor_a": (29, 29, 29), "floor_b": (24, 24, 24), "wall": (14, 14, 14), "trim": (72, 72, 72), "accent": (182, 182, 182)},
-    "boss": {"floor_a": (22, 22, 22), "floor_b": (17, 17, 17), "wall": (10, 10, 10), "trim": (102, 102, 102), "accent": (240, 240, 240)},
-    "miniboss": {"floor_a": (24, 24, 24), "floor_b": (19, 19, 19), "wall": (12, 12, 12), "trim": (90, 90, 90), "accent": (224, 224, 224)},
-    "treasure": {"floor_a": (37, 37, 37), "floor_b": (32, 32, 32), "wall": (19, 19, 19), "trim": (122, 122, 122), "accent": (248, 248, 248)},
-    "shop": {"floor_a": (38, 38, 38), "floor_b": (33, 33, 33), "wall": (20, 20, 20), "trim": (110, 110, 110), "accent": (232, 232, 232)},
-    "curse": {"floor_a": (18, 18, 18), "floor_b": (13, 13, 13), "wall": (8, 8, 8), "trim": (92, 92, 92), "accent": (208, 208, 208)},
-    "arcade": {"floor_a": (31, 31, 31), "floor_b": (26, 26, 26), "wall": (16, 16, 16), "trim": (98, 98, 98), "accent": (236, 236, 236)},
-    "sacrifice": {"floor_a": (24, 24, 24), "floor_b": (19, 19, 19), "wall": (11, 11, 11), "trim": (96, 96, 96), "accent": (240, 240, 240)},
-    "library": {"floor_a": (35, 35, 35), "floor_b": (30, 30, 30), "wall": (18, 18, 18), "trim": (112, 112, 112), "accent": (230, 230, 230)},
-    "dice": {"floor_a": (33, 33, 33), "floor_b": (28, 28, 28), "wall": (17, 17, 17), "trim": (106, 106, 106), "accent": (242, 242, 242)},
-    "secret": {"floor_a": (25, 25, 25), "floor_b": (20, 20, 20), "wall": (13, 13, 13), "trim": (86, 86, 86), "accent": (216, 216, 216)},
-    "devil": {"floor_a": (15, 15, 15), "floor_b": (10, 10, 10), "wall": (6, 6, 6), "trim": (114, 114, 114), "accent": (248, 248, 248)},
+    "start": {"floor_a": (56, 56, 56), "floor_b": (46, 46, 46), "wall": (28, 28, 28), "trim": (110, 110, 110), "accent": (232, 232, 232)},
+    "normal": {"floor_a": (52, 52, 52), "floor_b": (42, 42, 42), "wall": (26, 26, 26), "trim": (100, 100, 100), "accent": (204, 204, 204)},
+    "boss": {"floor_a": (44, 44, 44), "floor_b": (34, 34, 34), "wall": (20, 20, 20), "trim": (122, 122, 122), "accent": (244, 244, 244)},
+    "miniboss": {"floor_a": (46, 46, 46), "floor_b": (36, 36, 36), "wall": (22, 22, 22), "trim": (114, 114, 114), "accent": (234, 234, 234)},
+    "treasure": {"floor_a": (62, 62, 62), "floor_b": (52, 52, 52), "wall": (32, 32, 32), "trim": (138, 138, 138), "accent": (250, 250, 250)},
+    "shop": {"floor_a": (62, 62, 62), "floor_b": (54, 54, 54), "wall": (34, 34, 34), "trim": (130, 130, 130), "accent": (242, 242, 242)},
+    "curse": {"floor_a": (40, 40, 40), "floor_b": (30, 30, 30), "wall": (18, 18, 18), "trim": (116, 116, 116), "accent": (224, 224, 224)},
+    "arcade": {"floor_a": (56, 56, 56), "floor_b": (46, 46, 46), "wall": (28, 28, 28), "trim": (120, 120, 120), "accent": (242, 242, 242)},
+    "sacrifice": {"floor_a": (46, 46, 46), "floor_b": (36, 36, 36), "wall": (22, 22, 22), "trim": (118, 118, 118), "accent": (244, 244, 244)},
+    "library": {"floor_a": (58, 58, 58), "floor_b": (48, 48, 48), "wall": (30, 30, 30), "trim": (130, 130, 130), "accent": (238, 238, 238)},
+    "dice": {"floor_a": (56, 56, 56), "floor_b": (46, 46, 46), "wall": (29, 29, 29), "trim": (126, 126, 126), "accent": (246, 246, 246)},
+    "secret": {"floor_a": (48, 48, 48), "floor_b": (38, 38, 38), "wall": (24, 24, 24), "trim": (108, 108, 108), "accent": (228, 228, 228)},
+    "devil": {"floor_a": (38, 38, 38), "floor_b": (28, 28, 28), "wall": (16, 16, 16), "trim": (128, 128, 128), "accent": (250, 250, 250)},
 }
 
 PALETTE = {
@@ -310,75 +311,72 @@ def _migrate_legacy_linux_data(legacy_dir, target_dir):
                 pass
 
 
+_DATA_DIR_LOCK = threading.Lock()
+
+
 def get_user_data_dir():
     global _CACHED_USER_DATA_DIR
-    if _CACHED_USER_DATA_DIR and os.path.isdir(_CACHED_USER_DATA_DIR):
-        try:
-            test_f = os.path.join(_CACHED_USER_DATA_DIR, ".dv_w_check")
-            with open(test_f, "w", encoding="utf-8") as tf:
-                tf.write("1")
-            if os.path.exists(test_f):
-                os.remove(test_f)
+    with _DATA_DIR_LOCK:
+        if _CACHED_USER_DATA_DIR and os.path.isdir(_CACHED_USER_DATA_DIR):
             return _CACHED_USER_DATA_DIR
-        except Exception:
-            _CACHED_USER_DATA_DIR = None
 
-    candidates = []
-    legacy_dirs = []
-    if is_android():
-        android_private = os.environ.get("ANDROID_PRIVATE", "").strip()
-        android_arg = os.environ.get("ANDROID_ARGUMENT", "").strip()
-        if android_private:
-            parent_private = os.path.dirname(os.path.normpath(android_private))
-            if parent_private and os.path.basename(os.path.normpath(android_private)) == "app":
-                candidates.append(os.path.join(parent_private, "darkvault_data"))
-                legacy_dirs.append(os.path.join(android_private, "darkvault_data"))
-            candidates.append(os.path.join(android_private, "darkvault_data"))
-            candidates.append(android_private)
-        if android_arg:
-            candidates.append(os.path.join(android_arg, "darkvault_data"))
-        base = android_private or android_arg or os.path.dirname(os.path.abspath(__file__))
-        candidates.append(os.path.join(base, "darkvault_data"))
-        candidates.append(base)
-    else:
-        if sys.platform == "win32":
-            base = os.environ.get("APPDATA") or os.path.expanduser("~")
-            candidates.append(os.path.join(base, "DarkVault"))
+        candidates = []
+        legacy_dirs = []
+        if is_android():
+            android_private = os.environ.get("ANDROID_PRIVATE", "").strip()
+            android_arg = os.environ.get("ANDROID_ARGUMENT", "").strip()
+            if android_private:
+                parent_private = os.path.dirname(os.path.normpath(android_private))
+                if parent_private and os.path.basename(os.path.normpath(android_private)) == "app":
+                    candidates.append(os.path.join(parent_private, "darkvault_data"))
+                    legacy_dirs.append(os.path.join(android_private, "darkvault_data"))
+                candidates.append(os.path.join(android_private, "darkvault_data"))
+                candidates.append(android_private)
+            if android_arg:
+                candidates.append(os.path.join(android_arg, "darkvault_data"))
+            base = android_private or android_arg or os.path.dirname(os.path.abspath(__file__))
+            candidates.append(os.path.join(base, "darkvault_data"))
+            candidates.append(base)
         else:
-            # Linux & POSIX: separate user saves/settings from ~/.local/share/DarkVault install dir
-            xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-            legacy_dirs.append(os.path.join(xdg_data, "DarkVault"))
-            candidates.append(os.path.join(xdg_data, "DarkVaultData"))
-            xdg_cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-            candidates.append(os.path.join(xdg_cfg, "DarkVault"))
-            candidates.append(os.path.join(os.path.expanduser("~"), ".darkvault"))
+            if sys.platform == "win32":
+                base = os.environ.get("APPDATA") or os.path.expanduser("~")
+                candidates.append(os.path.join(base, "DarkVault"))
+            else:
+                # Linux & POSIX: separate user saves/settings from ~/.local/share/DarkVault install dir
+                xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+                legacy_dirs.append(os.path.join(xdg_data, "DarkVault"))
+                candidates.append(os.path.join(xdg_data, "DarkVaultData"))
+                xdg_cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+                candidates.append(os.path.join(xdg_cfg, "DarkVault"))
+                candidates.append(os.path.join(os.path.expanduser("~"), ".darkvault"))
 
-        game_dir = os.path.dirname(os.path.abspath(__file__))
-        candidates.append(game_dir)
-        if getattr(sys, "frozen", False) and getattr(sys, "executable", None):
-            candidates.append(os.path.dirname(os.path.abspath(sys.executable)))
-        user_name = os.environ.get("USER", os.environ.get("USERNAME", "user"))
-        candidates.append(os.path.join(tempfile.gettempdir(), f"DarkVault_{user_name}"))
+            game_dir = os.path.dirname(os.path.abspath(__file__))
+            candidates.append(game_dir)
+            if getattr(sys, "frozen", False) and getattr(sys, "executable", None):
+                candidates.append(os.path.dirname(os.path.abspath(sys.executable)))
+            user_name = os.environ.get("USER", os.environ.get("USERNAME", "user"))
+            candidates.append(os.path.join(tempfile.gettempdir(), f"DarkVault_{user_name}"))
 
-    for cand in candidates:
-        try:
-            os.makedirs(cand, exist_ok=True)
-            test_path = os.path.join(cand, ".dv_test_rw")
-            with open(test_path, "w", encoding="utf-8") as tf:
-                tf.write("rw_ok")
-            if os.path.exists(test_path):
-                os.remove(test_path)
-            for leg_dir in legacy_dirs:
-                if leg_dir and os.path.isdir(leg_dir):
-                    _migrate_legacy_linux_data(leg_dir, cand)
-            _CACHED_USER_DATA_DIR = cand
-            return cand
-        except Exception:
-            continue
+        probe_name = f".dv_test_rw_{os.getpid()}_{threading.get_ident()}"
+        for cand in candidates:
+            try:
+                os.makedirs(cand, exist_ok=True)
+                test_path = os.path.join(cand, probe_name)
+                with open(test_path, "w", encoding="utf-8") as tf:
+                    tf.write("rw_ok")
+                if os.path.exists(test_path):
+                    os.remove(test_path)
+                for leg_dir in legacy_dirs:
+                    if leg_dir and os.path.isdir(leg_dir):
+                        _migrate_legacy_linux_data(leg_dir, cand)
+                _CACHED_USER_DATA_DIR = cand
+                return cand
+            except Exception:
+                continue
 
-    fallback = os.path.dirname(os.path.abspath(__file__))
-    _CACHED_USER_DATA_DIR = fallback
-    return fallback
+        fallback = os.path.dirname(os.path.abspath(__file__))
+        _CACHED_USER_DATA_DIR = fallback
+        return fallback
 
 
 def append_crash_log(title, details):
@@ -612,7 +610,17 @@ def get_desktop_bounds():
 
 
 def get_native_display_size(fallback=(1280, 720)):
-    """Return physical monitor resolution, preferring captured desktop bounds over resized window size."""
+    """Return physical monitor resolution, preferring captured desktop bounds on desktop and live Info on Android."""
+    if is_android():
+        try:
+            if pygame.display.get_init():
+                info = pygame.display.Info()
+                cw = int(getattr(info, "current_w", 0) or 0)
+                ch = int(getattr(info, "current_h", 0) or 0)
+                if cw >= 320 and ch >= 240:
+                    return (cw, ch)
+        except Exception:
+            pass
     try:
         if pygame.display.get_init() and hasattr(pygame.display, "get_desktop_sizes"):
             sizes = pygame.display.get_desktop_sizes()
@@ -845,10 +853,11 @@ def get_effects_config():
     if is_android():
         tuned = dict(base)
         if q != "ultra":
-            tuned["light_w"] = min(int(tuned["light_w"]), 360)
-            tuned["light_h"] = min(int(tuned["light_h"]), 202)
-            tuned["max_particles"] = min(int(tuned["max_particles"]), 72)
-            tuned["dust_mult"] = min(float(tuned["dust_mult"]), 0.45)
+            tuned["light_w"] = min(int(tuned["light_w"]), 320)
+            tuned["light_h"] = min(int(tuned["light_h"]), 180)
+            tuned["max_particles"] = min(int(tuned["max_particles"]), 56)
+            tuned["dust_mult"] = min(float(tuned["dust_mult"]), 0.35)
+            tuned["shadows"] = False
             tuned["bloom"] = False
         tuned["smooth_scale"] = False
         return tuned
@@ -1584,7 +1593,7 @@ def get_radial_light_surf(radius, peak_lum=235):
     if cached is not None:
         return cached
     _prune_cache(_RADIAL_LIGHT_CACHE, 256)
-    gs = 56 if (is_android() or ir <= 44) else 84
+    gs = 40 if (is_android() or ir <= 44) else 72
     buf = bytearray(gs * gs * 4)
     half = gs * 0.5
     inv_r = 1.0 / half
@@ -1862,7 +1871,7 @@ def draw_monochrome_glow(surf, x, y, radius, lum=235, max_alpha=80):
 
 
 def prewarm_common_render_caches(view_w=None, light_w=None, light_h=None):
-    """Pre-populate frequently used radial light, shadow, particle, disc, and vignette caches."""
+    """Pre-populate core radial light, shadow, particle, disc, and vignette caches quickly."""
     cfg = get_effects_config()
     vw = max(BASE_WIDTH, int(view_w or get_view_width() or BASE_WIDTH))
     r_scale = get_resolution_light_scale()
@@ -1870,33 +1879,33 @@ def prewarm_common_render_caches(view_w=None, light_w=None, light_h=None):
     lw = int(light_w or clamp(round(cfg["light_w"] * wide_scale * r_scale), 192, vw))
     lh = int(light_h or clamp(round(cfg["light_h"] * r_scale), 108, SCREEN_HEIGHT))
     sx = lw / float(vw)
+    android = is_android()
 
     if cfg.get("vignette", True):
-        for v_str in (128, 144, 160, 176):
+        for v_str in ((112,) if android else (96, 128)):
             get_vignette_surf(lw, lh, v_str)
 
-    base_radii = (118.0, 130.0, 144.0, 180.0, 198.0, 230.0, 260.0, 324.0, 332.0, 344.0)
-    base_lums = (48, 64, 80, 96, 112, 144, 160, 192, 208)
+    base_radii = (118.0, 180.0, 230.0, 332.0) if android else (118.0, 160.0, 198.0, 230.0, 332.0)
+    base_lums = (80, 144, 208) if android else (64, 112, 160, 208)
     for rad in base_radii:
         lr = max(10, int(round(rad * sx)))
         for lum in base_lums:
             get_radial_light_surf(lr, lum)
 
-    for sw, sh in ((14, 6), (24, 10), (28, 12), (32, 14), (44, 18), (58, 22)):
-        for sa in (64, 96, 112):
+    for sw, sh in ((14, 6), (28, 12), (44, 18)):
+        for sa in (80, 112):
             get_shadow_surf(sw, sh, sa)
 
-    for pr in (1, 2, 3, 4):
-        for plum in (192, 224, 240):
-            for pa in (64, 96, 160, 224):
+    for pr in (2, 3):
+        for plum in (208, 240):
+            for pa in (96, 192):
                 get_particle_surf(pr, plum, pa)
 
-    for dr in (4, 5, 6, 7):
+    for dr in (4, 5, 6):
         get_disc_sprite(dr, 235, 20, 252)
-        get_disc_sprite(dr, 215, 18, 246)
 
-    if cfg.get("glow", True):
-        for gr in (10, 16, 24):
+    if cfg.get("glow", True) and not android:
+        for gr in (10, 18):
             get_glow_surf(gr, 235, 80)
 
 

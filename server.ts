@@ -461,7 +461,14 @@ export async function createDarkVaultApp() {
     });
   });
 
-  // Shared mods catalog API (used by website, Telegram bot, and VK bot)
+  // Shared mods catalog API (used by website, game client URL importer, Telegram bot, and VK bot)
+  app.use("/api/mods", (_req: Request, res: Response, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    next();
+  });
+
   app.get("/api/mods", (req: Request, res: Response) => {
     const q = String(req.query.q || "");
     const list = store.listMods({ status: "approved", query: q }).map((m) => ({
@@ -496,6 +503,20 @@ export async function createDarkVaultApp() {
     const content = buildGameReadyModFile(mod);
     res.setHeader("Content-Type", "text/x-python; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
+    res.send(content);
+  });
+
+  app.get("/api/mods/:id/raw", (req: Request, res: Response) => {
+    const idParam = String(req.params.id || "");
+    const mod = store.getModByIdOrFilename(idParam);
+    if (!mod || mod.status !== "approved") {
+      res.status(404).type("text/plain; charset=utf-8").send("Mod not found");
+      return;
+    }
+    const safeFilename = sanitizeSubmissionFilename(mod.filename);
+    const content = buildGameReadyModFile(mod);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("X-DarkVault-Filename", safeFilename);
     res.send(content);
   });
 

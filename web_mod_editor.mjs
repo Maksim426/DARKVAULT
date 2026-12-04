@@ -189,6 +189,265 @@ def on_player_init(player, api):
     player.ambush_mult = max(2.4, float(getattr(player, "ambush_mult", 2.0)) + 0.4)
 `,
   },
+  {
+    filename: "lantern_warden_pact.py",
+    title: "Пакт Хранителя Фонаря",
+    desc: "Расширяет конус света фонаря, добавляет реликвию «Сердце Фонаря» и подпитывает пламя при зачистке комнат.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Lantern Warden Pact
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "lantern_warden_pact",
+    "name": "Пакт Хранителя Фонаря",
+    "name_en": "Lantern Warden Pact",
+    "version": "1.2",
+    "author": "DarkVault Global",
+    "scope": "global",
+    "description": "Расширяет конус света фонаря, добавляет реликвию «Сердце Фонаря» и подпитывает пламя при зачистке комнат.",
+    "description_en": "Expands the lantern cone, adds the 'Lantern Heart' relic, and restores lantern fuel on room clears.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "lantern_heart",
+        "name": "Сердце Фонаря",
+        "name_en": "Lantern Heart",
+        "desc": "+0.9 Урон, +1 Сердце души, усиленный свет фонаря",
+        "desc_en": "+0.9 DMG, +1 Soul Heart, wider lantern cone",
+        "type": "passive",
+        "dmg_add": 0.9,
+        "soul_add": 2,
+        "range_add": 40,
+        "color": (246, 246, 246),
+        "icon": "halo",
+    })
+
+
+def on_player_init(player, api):
+    player.lantern_bonus = max(float(getattr(player, "lantern_bonus", 1.0)), 1.32)
+    player.lantern_fuel = 1.0
+    player.soul_hp += 2
+
+
+def on_room_clear(player, room, api):
+    fuel = float(getattr(player, "lantern_fuel", 1.0))
+    player.lantern_fuel = min(1.0, fuel + 0.16)
+    if api.rand() < 0.25:
+        room.spawn_pickup(room.center_x - 28, room.center_y + 24, "coin")
+`,
+  },
+  {
+    filename: "echo_ricochet_arsenal.py",
+    title: "Арсенал Эхо-Рикошета",
+    desc: "Добавляет реликвию «Призма Эха», двойной залп, отскок слёз от стен и спектральный полёт сквозь камни.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Echo Ricochet Arsenal
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "echo_ricochet_arsenal",
+    "name": "Арсенал Эхо-Рикошета",
+    "name_en": "Echo Ricochet Arsenal",
+    "version": "1.1",
+    "author": "VaultTinker",
+    "scope": "global",
+    "description": "Добавляет реликвию «Призма Эха», двойной залп, отскок слёз от стен и спектральный полёт сквозь камни.",
+    "description_en": "Adds the 'Echo Prism' relic, twin shots, wall-bouncing tears, and spectral shots through rocks.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "echo_prism",
+        "name": "Призма Эха",
+        "name_en": "Echo Prism",
+        "desc": "+1.1 Урон, +1.2 Скорость слёз, +60 Дальность",
+        "desc_en": "+1.1 DMG, +1.2 Tear Speed, +60 Range",
+        "type": "passive",
+        "dmg_add": 1.1,
+        "tear_speed_add": 1.2,
+        "range_add": 60,
+        "color": (240, 240, 240),
+        "icon": "prism",
+    })
+
+
+def on_player_init(player, api):
+    player.has_bouncing = True
+    player.has_spectral = True
+    player.multi_shot = max(2, int(getattr(player, "multi_shot", 1)))
+    player.tear_speed += 1.0
+`,
+  },
+  {
+    filename: "iron_bastion_protocol.py",
+    title: "Протокол Железного Бастиона",
+    desc: "Добавляет бронепластину Бастиона и обновляемый щит комнаты с орбитальной защитой.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Iron Bastion Protocol
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "iron_bastion_protocol",
+    "name": "Протокол Железного Бастиона",
+    "name_en": "Iron Bastion Protocol",
+    "version": "1.2",
+    "author": "IronForge",
+    "scope": "global",
+    "description": "Добавляет бронепластину Бастиона и обновляемый щит комнаты с орбитальной защитой.",
+    "description_en": "Adds the Bastion Plate relic granting protective orbitals and a refreshing chamber shield.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "bastion_plate",
+        "name": "Броня Бастиона",
+        "name_en": "Bastion Plate",
+        "desc": "+1 Сердце, +1 Орбиталь, +0.8 Урон",
+        "desc_en": "+1 Heart Container, +1 Orbital, +0.8 DMG",
+        "type": "passive",
+        "max_hp_add": 2,
+        "hp_add": 2,
+        "orbitals_add": 1,
+        "dmg_add": 0.8,
+        "color": (222, 222, 222),
+        "icon": "shield",
+    })
+
+
+def on_player_init(player, api):
+    player.holy_mantle = True
+    player.mantle_broken_room = False
+    if int(getattr(player, "orbitals", 0)) < 1:
+        player.orbitals = 1
+
+
+def on_room_enter(api, game, room, player):
+    if getattr(room, "room_type", "") == "boss" or (
+        getattr(room, "floor_level", 1) >= 2 and api.rand() < 0.35
+    ):
+        player.holy_mantle = True
+        player.mantle_broken_room = False
+`,
+  },
+  {
+    filename: "void_blink_relic.py",
+    title: "Реликвия Шага Пустоты",
+    desc: "Добавляет реликвию «Ядро Скачка», ускоряет рывок и прыжок с ударным импульсом, дарует уклонение и Чёрное сердце за ярус.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Void Blink Relic
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "void_blink_relic",
+    "name": "Реликвия Шага Пустоты",
+    "name_en": "Void Blink Relic",
+    "version": "1.1",
+    "author": "RiftWalker",
+    "scope": "global",
+    "description": "Добавляет реликвию «Ядро Скачка», ускоряет рывок и прыжок с ударным импульсом, дарует уклонение и Чёрное сердце за ярус.",
+    "description_en": "Adds 'Blink Core' relic, slashes dash/jump cooldowns, unlocks dash-strike, dodge chance & Black Heart per floor.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "void_step_core",
+        "name": "Ядро Скачка",
+        "name_en": "Void Step Core",
+        "desc": "+0.55 Скорость, быстрый рывок и +1 Чёрное сердце",
+        "desc_en": "+0.55 SPD, faster dash & +1 Black Heart",
+        "type": "passive",
+        "speed_add": 0.55,
+        "black_add": 2,
+        "dmg_add": 0.6,
+        "color": (196, 196, 196),
+        "icon": "cloak",
+    })
+
+
+def on_player_init(player, api):
+    player.speed = min(6.6, player.speed + 0.35)
+    player.dash_max_cd = max(32.0, float(getattr(player, "dash_max_cd", 95.0)) * 0.65)
+    player.jump_max_cd = max(44.0, float(getattr(player, "jump_max_cd", 120.0)) * 0.72)
+    player.has_dash_strike = True
+    player.dodge_chance = min(0.45, float(getattr(player, "dodge_chance", 0.0)) + 0.15)
+
+
+def on_new_floor(player, floor_num, api):
+    player.black_hp += 2
+    api.log(f"Void Blink: Floor {floor_num} granted +1 Black Heart")
+`,
+  },
+  {
+    filename: "alchemist_loot_forge.py",
+    title: "Кузница Алхимика",
+    desc: "Добавляет реликвию «Тигель Алхимика», повышает удачу и превращает зачищенные комнаты в источник монет, ключей, бомб и сердец.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Alchemist Loot Forge
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "alchemist_loot_forge",
+    "name": "Кузница Алхимика",
+    "name_en": "Alchemist Loot Forge",
+    "version": "1.2",
+    "author": "GoldAlchemist",
+    "scope": "global",
+    "description": "Добавляет реликвию «Тигель Алхимика», повышает удачу и превращает зачищенные комнаты в источник монет, ключей, бомб и сердец.",
+    "description_en": "Adds 'Alchemist Crucible' relic, boosts luck, and transmutes cleared rooms into coins, keys, bombs, and hearts.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "alchemist_crucible",
+        "name": "Тигель Алхимика",
+        "name_en": "Alchemist Crucible",
+        "desc": "+3 Удача, +5 Монет, +2 Ключа, +2 Бомбы",
+        "desc_en": "+3 Luck, +5 Coins, +2 Keys, +2 Bombs",
+        "type": "passive",
+        "luck_add": 3,
+        "coins_add": 5,
+        "keys_add": 2,
+        "bombs_add": 2,
+        "color": (238, 238, 238),
+        "icon": "gem",
+    })
+
+
+def on_player_init(player, api):
+    player.luck += 2
+    player.coins += 5
+    player.bombs += 2
+    player.keys += 2
+
+
+def on_room_clear(player, room, api):
+    roll = api.rand()
+    if roll < 0.35:
+        room.spawn_pickup(room.center_x + 26, room.center_y + 20, "coin")
+    elif roll < 0.52:
+        room.spawn_pickup(room.center_x + 26, room.center_y + 20, "key")
+    elif roll < 0.68:
+        room.spawn_pickup(room.center_x + 26, room.center_y + 20, "bomb")
+    elif roll < 0.80:
+        room.spawn_pickup(room.center_x + 26, room.center_y + 20, "heart")
+
+
+def on_new_floor(player, floor_num, api):
+    player.coins += 3
+    api.log(f"Alchemist Forge: Floor {floor_num} +3 coins")
+`,
+  },
 ];
 
 export const CODE_SNIPPETS = {

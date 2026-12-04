@@ -5,6 +5,7 @@ import random
 import threading
 import time
 import pygame
+import settings as _settings
 from settings import GAME_SETTINGS, clamp
 
 COMPUTER_TRACKS = [
@@ -13,6 +14,63 @@ COMPUTER_TRACKS = [
     {"id": "crypt_84", "i18n": "comp_track_2", "bpm": 104.0},
     {"id": "eclipse_wav", "i18n": "comp_track_3", "bpm": 78.0},
 ]
+
+_LUT_SIZE = 2048
+_LUT_MASK = _LUT_SIZE - 1
+_SIN_LUT = [math.sin(2.0 * math.pi * i / _LUT_SIZE) for i in range(_LUT_SIZE)]
+_RAD_TO_LUT = _LUT_SIZE / (2.0 * math.pi)
+_NOISE_RNG = random.Random(42069)
+_NOISE_LUT = [_NOISE_RNG.uniform(-1.0, 1.0) for _ in range(4096)]
+_NOISE_MASK = 4095
+_AUDIO_CACHE_VER = 2
+
+
+def _audio_cache_dir():
+    try:
+        fn = getattr(_settings, "get_user_data_dir", None)
+        base = fn() if callable(fn) else os.path.join(os.path.expanduser("~"), ".darkvault")
+        d = os.path.join(base, "audio_cache")
+        os.makedirs(d, exist_ok=True)
+        return d
+    except Exception:
+        return ""
+
+
+def _read_cached_pcm(cache_name):
+    cdir = _audio_cache_dir()
+    if not cdir:
+        return None
+    p = os.path.join(cdir, cache_name)
+    try:
+        if os.path.isfile(p) and os.path.getsize(p) > 64:
+            with open(p, "rb") as fh:
+                return fh.read()
+    except Exception:
+        pass
+    return None
+
+
+def _write_cached_pcm(cache_name, data):
+    if not data:
+        return
+    cdir = _audio_cache_dir()
+    if not cdir:
+        return
+    p = os.path.join(cdir, cache_name)
+    tmp = f"{p}.tmp"
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        try:
+            os.replace(tmp, p)
+        except OSError:
+            pass
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
 
 
 def _mono_to_pcm_bytes(mono_buf, channels):
@@ -86,8 +144,8 @@ class SoundBank:
         default_comp = list(range(len(COMPUTER_TRACKS)))
         idx_m = 0
         idx_c = 0
-        # Defer heavy background synthesis briefly so boot loading and first menu frames stay responsive.
-        self._prewarm_event.wait(timeout=0.35)
+        # Defer background synthesis briefly so boot loading and first menu frames stay at full FPS.
+        self._prewarm_event.wait(timeout=0.50)
         self._prewarm_event.clear()
         while True:
             task_kind = None
@@ -134,7 +192,7 @@ class SoundBank:
                     if all_m and all_c and not self._priority_computer and not self._priority_music:
                         return
                 continue
-            ys = 0.001 if is_priority else 0.004
+            ys = 0.0005 if is_priority else 0.008
             try:
                 if task_kind == "music":
                     pcm = self._render_music_pcm(task_val, yield_sleep=ys)
@@ -147,7 +205,7 @@ class SoundBank:
                         self._computer_pcm[task_val] = pcm_or_path
                         self._pending_computer.discard(task_val)
                 if not is_priority:
-                    time.sleep(0.08)
+                    time.sleep(0.06)
             except Exception:
                 with self._lock:
                     if task_kind == "music":
@@ -176,44 +234,52 @@ class SoundBank:
     ):
         sr = self._sample_rate
         n = max(1, int(sr * duration))
-        buf = array.array("h")
+        buf = array.array("h", [0]) * n
         phase = 0.0
         sub_phase = 0.0
-        two_pi = 2.0 * math.pi
-        inv_sr = 1.0 / sr
+        lut = _SIN_LUT
+        mask = _LUT_MASK
+        nz_lut = _NOISE_LUT
+        nz_mask = _NOISE_MASK
+        lut_per_sr = _LUT_SIZE / float(sr)
+        inv_lut = 1.0 / _LUT_SIZE
         inv_n = 1.0 / n
         atk_n = max(1, int(n * attack))
+        inv_atk = 1.0 / atk_n
+        inv_dec = 1.0 / max(1, n - atk_n)
         lp_state = 0.0
-        rng = random.Random(int((freq_start * 13.0 + freq_end * 7.0 + duration * 1000.0)))
+        nz_off = int(freq_start * 13 + freq_end * 7) & nz_mask
         harms = harmonics or ()
+        vib_step = vib_hz * lut_per_sr
 
         for i in range(n):
             t = i * inv_n
             freq = freq_start + (freq_end - freq_start) * t
             if vib_hz > 0.0:
-                freq *= 1.0 + math.sin(two_pi * vib_hz * (i * inv_sr)) * vib_depth
+                freq *= 1.0 + lut[int(i * vib_step) & mask] * vib_depth
             if freq < 20.0:
                 freq = 20.0
-            phase += two_pi * freq * inv_sr
+            phase += freq * lut_per_sr
+            ip = int(phase) & mask
             if wave == "square":
-                val = 1.0 if math.sin(phase) >= 0.0 else -1.0
+                val = 1.0 if lut[ip] >= 0.0 else -1.0
             elif wave == "saw":
-                val = 2.0 * ((phase / two_pi) % 1.0) - 1.0
+                val = 2.0 * (ip * inv_lut) - 1.0
             elif wave == "tri":
-                p = (phase / two_pi) % 1.0
+                p = ip * inv_lut
                 val = 4.0 * p - 1.0 if p < 0.5 else 3.0 - 4.0 * p
             else:
-                val = math.sin(phase)
+                val = lut[ip]
 
             for mult, amp in harms:
-                val += math.sin(phase * mult) * amp
+                val += lut[int(phase * mult) & mask] * amp
 
             if sub_mix > 0.0:
-                sub_phase += two_pi * (freq * 0.5) * inv_sr
-                val = val * (1.0 - sub_mix) + math.sin(sub_phase) * sub_mix
+                sub_phase += (freq * 0.5) * lut_per_sr
+                val = val * (1.0 - sub_mix) + lut[int(sub_phase) & mask] * sub_mix
 
             if noise > 0.0:
-                nz = rng.uniform(-1.0, 1.0)
+                nz = nz_lut[(i + nz_off) & nz_mask]
                 val = val * (1.0 - noise) + nz * noise
 
             if lp_alpha < 0.999:
@@ -221,57 +287,80 @@ class SoundBank:
                 val = lp_state
 
             if i < atk_n:
-                env = i / float(atk_n)
+                env = i * inv_atk
             else:
-                rem = max(0.0, 1.0 - (i - atk_n) / float(max(1, n - atk_n)))
-                env = rem ** decay_pow
+                rem = 1.0 - (i - atk_n) * inv_dec
+                if rem < 0.0:
+                    rem = 0.0
+                env = rem if decay_pow == 1.0 else (rem * rem if decay_pow == 2.0 else rem ** decay_pow)
 
-            out = math.tanh(val * 1.15) * env * volume
-            sample = max(-32767, min(32767, int(out * 32767.0)))
-            buf.append(sample)
+            x = val * 1.15
+            soft = x / (1.0 + (x if x >= 0.0 else -x) * 0.45)
+            out = soft * env * volume
+            sample = int(out * 32767.0)
+            if sample > 32767:
+                sample = 32767
+            elif sample < -32767:
+                sample = -32767
+            buf[i] = sample
         return self._samples_to_sound(buf)
 
     def _synth_chord(self, notes, duration, volume=0.22, wave="tri", arpeggio_step=0.0):
         sr = self._sample_rate
         n = max(1, int(sr * duration))
-        buf = array.array("h")
-        two_pi = 2.0 * math.pi
-        inv_sr = 1.0 / sr
+        buf = array.array("h", [0]) * n
+        lut = _SIN_LUT
+        mask = _LUT_MASK
+        lut_per_sr = _LUT_SIZE / float(sr)
+        inv_lut = 1.0 / _LUT_SIZE
         phases = [0.0] * len(notes)
+        incs = [freq * lut_per_sr for freq in notes]
         starts = [int(sr * arpeggio_step * idx) for idx in range(len(notes))]
         scale = 1.0 / max(1.0, len(notes) * 0.72)
+        atk_den = max(1.0, sr * 0.015)
 
         for i in range(n):
             val = 0.0
-            for idx, freq in enumerate(notes):
+            for idx in range(len(notes)):
                 st = starts[idx]
                 if i < st:
                     continue
                 local_t = (i - st) / float(max(1, n - st))
-                phases[idx] += two_pi * freq * inv_sr
-                ph = phases[idx]
+                phases[idx] += incs[idx]
+                ip = int(phases[idx]) & mask
                 if wave == "tri":
-                    p = (ph / two_pi) % 1.0
+                    p = ip * inv_lut
                     s = 4.0 * p - 1.0 if p < 0.5 else 3.0 - 4.0 * p
                 elif wave == "saw":
-                    s = 2.0 * ((ph / two_pi) % 1.0) - 1.0
+                    s = 2.0 * (ip * inv_lut) - 1.0
                 else:
-                    s = math.sin(ph)
-                s += 0.25 * math.sin(ph * 2.0)
-                local_atk = min(1.0, (i - st) / max(1.0, sr * 0.015))
-                local_env = local_atk * ((1.0 - local_t) ** 1.35)
+                    s = lut[ip]
+                s += 0.25 * lut[(ip * 2) & mask]
+                local_atk = min(1.0, (i - st) / atk_den)
+                rem = 1.0 - local_t
+                local_env = local_atk * rem * (0.4 + 0.6 * rem)
                 val += s * local_env
-            out = math.tanh(val * scale * 1.1) * volume
-            buf.append(max(-32767, min(32767, int(out * 32767.0))))
+            x = val * scale * 1.1
+            soft = x / (1.0 + (x if x >= 0.0 else -x) * 0.45)
+            sample = int(soft * volume * 32767.0)
+            if sample > 32767:
+                sample = 32767
+            elif sample < -32767:
+                sample = -32767
+            buf[i] = sample
         return self._samples_to_sound(buf)
 
     def _render_music_pcm(self, mode, yield_sleep=0.0):
         sr = self._sample_rate
-        two_pi = 2.0 * math.pi
-        inv_two_pi = 1.0 / two_pi
-        inv_sr = 1.0 / sr
-        sin = math.sin
-        tanh = math.tanh
+        cache_key = f"music_{mode}_{sr}_{self._mixer_channels}_v{_AUDIO_CACHE_VER}.pcm"
+        cached_bytes = _read_cached_pcm(cache_key)
+        if cached_bytes is not None:
+            return cached_bytes
+
+        lut = _SIN_LUT
+        mask = _LUT_MASK
+        lut_per_sr = _LUT_SIZE / float(sr)
+        inv_lut = 1.0 / _LUT_SIZE
 
         if mode == "menu":
             bpm = 84.0
@@ -311,10 +400,11 @@ class SoundBank:
         p_kick = 0.0
         lp = 0.0
         fade_n = 132
-        arp_pow = 1.7 if mode != "menu" else 2.1
+        arp_soft_menu = (mode == "menu")
+        yield_mask = 2047 if yield_sleep >= 0.005 else 4095
 
         for i in range(n):
-            if yield_sleep > 0.0 and (i & 4095) == 4095:
+            if yield_sleep > 0.0 and (i & yield_mask) == yield_mask:
                 time.sleep(yield_sleep)
             s_idx = i // step_n
             if s_idx >= steps:
@@ -323,27 +413,33 @@ class SoundBank:
             b_freq = bass_seq[(s_idx // 2) % len(bass_seq)]
             a_freq = arp_seq[s_idx % len(arp_seq)]
 
-            p_bass += two_pi * b_freq * inv_sr
-            p_arp += two_pi * a_freq * inv_sr
-            p_pad += two_pi * (b_freq * 2.0) * inv_sr
+            p_bass += b_freq * lut_per_sr
+            p_arp += a_freq * lut_per_sr
+            p_pad += (b_freq * 2.0) * lut_per_sr
 
-            bp = (p_bass * inv_two_pi) % 1.0
-            bass_val = (4.0 * bp - 1.0 if bp < 0.5 else 3.0 - 4.0 * bp) * 0.65 + sin(p_bass * 0.5) * 0.35
-            bass_env = 0.55 + 0.45 * ((1.0 - local_t) ** 1.2)
+            ib = int(p_bass) & mask
+            bp = ib * inv_lut
+            bass_val = (4.0 * bp - 1.0 if bp < 0.5 else 3.0 - 4.0 * bp) * 0.65 + lut[int(p_bass * 0.5) & mask] * 0.35
+            rem = 1.0 - local_t
+            bass_env = 0.55 + 0.45 * rem
 
             arp_atk = 1.0 if local_t * 14.0 >= 1.0 else local_t * 14.0
-            arp_env = arp_atk * ((1.0 - local_t) ** arp_pow)
-            arp_val = (sin(p_arp) * 0.72 + sin(p_arp * 2.0) * 0.20 + sin(p_arp * 3.0) * 0.08) * arp_env
+            rem2 = rem * rem
+            arp_env = arp_atk * (rem2 if arp_soft_menu else rem * (0.4 + 0.6 * rem))
+            ia = int(p_arp) & mask
+            arp_val = (lut[ia] * 0.72 + lut[(ia * 2) & mask] * 0.20 + lut[(ia * 3) & mask] * 0.08) * arp_env
 
-            pad_val = (sin(p_pad) * 0.6 + sin(p_pad * 1.498) * 0.4) * 0.24
+            ipad = int(p_pad) & mask
+            pad_val = (lut[ipad] * 0.6 + lut[int(p_pad * 1.498) & mask] * 0.4) * 0.24
 
             kick_val = 0.0
             if (mode == "boss" and s_idx % 2 == 0) or (mode == "combat" and s_idx % 4 == 0) or (mode == "menu" and s_idx % 8 == 0):
                 if local_t < 0.42:
-                    kt = local_t / 0.42
+                    kt = local_t * 2.38095
                     k_freq = 95.0 - 58.0 * kt
-                    p_kick += two_pi * k_freq * inv_sr
-                    kick_val = sin(p_kick) * ((1.0 - kt) ** 2.2) * (0.42 if mode == "boss" else 0.28)
+                    p_kick += k_freq * lut_per_sr
+                    kr = 1.0 - kt
+                    kick_val = lut[int(p_kick) & mask] * (kr * kr) * (0.42 if mode == "boss" else 0.28)
                 else:
                     p_kick = 0.0
 
@@ -356,14 +452,18 @@ class SoundBank:
             else:
                 edge = 1.0
 
-            sample = int(tanh(lp * 1.1) * vol * edge * 32767.0)
+            x = lp * 1.1
+            soft = x / (1.0 + (x if x >= 0.0 else -x) * 0.45)
+            sample = int(soft * vol * edge * 32767.0)
             if sample > 32767:
                 sample = 32767
             elif sample < -32767:
                 sample = -32767
             buf[i] = sample
 
-        return _mono_to_pcm_bytes(buf, self._mixer_channels)
+        out_bytes = _mono_to_pcm_bytes(buf, self._mixer_channels)
+        _write_cached_pcm(cache_key, out_bytes)
+        return out_bytes
 
     def _build_music_track(self, mode):
         cached = self._music_tracks.get(mode)
@@ -403,66 +503,62 @@ class SoundBank:
                 return ("file", cand)
 
         sr = self._sample_rate
-        two_pi = 2.0 * math.pi
-        inv_two_pi = 1.0 / two_pi
-        inv_sr = 1.0 / sr
-        sin = math.sin
-        tanh = math.tanh
-        rng = random.Random(9001 + idx * 173)
-        uniform = rng.uniform
+        cache_key = f"comp_{idx}_{sr}_{self._mixer_channels}_v{_AUDIO_CACHE_VER}.pcm"
+        cached_bytes = _read_cached_pcm(cache_key)
+        if cached_bytes is not None:
+            return ("pcm", cached_bytes)
+
+        lut = _SIN_LUT
+        mask = _LUT_MASK
+        nz_lut = _NOISE_LUT
+        nz_mask = _NOISE_MASK
+        lut_per_sr = _LUT_SIZE / float(sr)
+        inv_lut = 1.0 / _LUT_SIZE
 
         if idx == 0:
             bpm = 92.0
-            steps = 32
+            steps = 16
             step_dur = 60.0 / bpm * 0.5
             bass_seq = [110.00, 110.00, 87.31, 87.31, 98.00, 98.00, 82.41, 98.00]
             lead_seq = [
                 440.00, 523.25, 659.25, 523.25, 440.00, 0.0, 392.00, 440.00,
                 349.23, 440.00, 523.25, 440.00, 392.00, 493.88, 587.33, 493.88,
-                329.63, 440.00, 523.25, 659.25, 587.33, 523.25, 440.00, 392.00,
-                329.63, 392.00, 493.88, 392.00, 349.23, 392.00, 440.00, 0.0,
             ]
             lead_wave = "sine"
             vol = 0.23
             lp_k = 0.24
         elif idx == 1:
             bpm = 112.0
-            steps = 32
+            steps = 16
             step_dur = 60.0 / bpm * 0.5
             bass_seq = [69.30, 69.30, 82.41, 82.41, 61.74, 61.74, 73.42, 65.41]
             lead_seq = [
                 277.18, 329.63, 415.30, 554.37, 415.30, 329.63, 415.30, 493.88,
                 329.63, 415.30, 493.88, 659.25, 493.88, 415.30, 369.99, 329.63,
-                246.94, 329.63, 369.99, 493.88, 369.99, 329.63, 293.66, 246.94,
-                277.18, 369.99, 440.00, 554.37, 440.00, 369.99, 329.63, 277.18,
             ]
             lead_wave = "saw"
             vol = 0.22
             lp_k = 0.30
         elif idx == 2:
             bpm = 104.0
-            steps = 32
+            steps = 16
             step_dur = 60.0 / bpm * 0.5
             bass_seq = [82.41, 82.41, 98.00, 98.00, 73.42, 73.42, 65.41, 73.42]
             lead_seq = [
                 329.63, 392.00, 493.88, 659.25, 587.33, 493.88, 392.00, 493.88,
                 392.00, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 392.00,
-                293.66, 369.99, 440.00, 587.33, 493.88, 440.00, 369.99, 293.66,
-                261.63, 329.63, 392.00, 523.25, 493.88, 392.00, 329.63, 246.94,
             ]
             lead_wave = "square"
             vol = 0.21
             lp_k = 0.34
         else:
             bpm = 78.0
-            steps = 32
+            steps = 16
             step_dur = 60.0 / bpm * 0.5
             bass_seq = [87.31, 87.31, 77.78, 77.78, 69.30, 69.30, 65.41, 77.78]
             lead_seq = [
                 349.23, 0.0, 523.25, 415.30, 349.23, 0.0, 622.25, 523.25,
                 311.13, 0.0, 466.16, 392.00, 311.13, 0.0, 523.25, 466.16,
-                277.18, 0.0, 415.30, 349.23, 277.18, 0.0, 466.16, 415.30,
-                261.63, 349.23, 415.30, 523.25, 415.30, 349.23, 261.63, 0.0,
             ]
             lead_wave = "tri"
             vol = 0.24
@@ -482,60 +578,69 @@ class SoundBank:
         echo_delay = max(1, int(sr * step_dur * 1.5))
         echo_buf = [0.0] * echo_delay
         echo_pos = 0
-        fade_n = 160
+        fade_n = 140
         has_wow = idx in (0, 3)
         hiss_amp = 0.012 if has_wow else 0.004
-        wow_step = two_pi * 0.55 * inv_sr
+        wow_step = 0.55 * lut_per_sr
         len_bass = len(bass_seq)
         len_lead = len(lead_seq)
+        nz_off = idx * 509
+        yield_mask = 2047 if yield_sleep >= 0.005 else 4095
 
         for i in range(n):
-            if yield_sleep > 0.0 and (i & 4095) == 4095:
+            if yield_sleep > 0.0 and (i & yield_mask) == yield_mask:
                 time.sleep(yield_sleep)
             s_idx = i // step_n
             if s_idx >= steps:
                 s_idx = steps - 1
             local_t = (i % step_n) * inv_step_n
-            b_freq = bass_seq[(s_idx // 4) % len_bass]
+            b_freq = bass_seq[(s_idx // 2) % len_bass]
             l_freq = lead_seq[s_idx % len_lead]
-            wow = 1.0 + (0.0032 * sin(wow_step * i) if has_wow else 0.0)
+            wow = 1.0 + (0.0032 * lut[int(i * wow_step) & mask] if has_wow else 0.0)
 
-            p_bass += two_pi * b_freq * wow * inv_sr
-            p_pad += two_pi * (b_freq * 2.0) * inv_sr
+            b_step = b_freq * wow * lut_per_sr
+            p_bass += b_step
+            p_pad += b_step * 2.0
 
-            bp = (p_bass * inv_two_pi) % 1.0
-            bass_val = (4.0 * bp - 1.0 if bp < 0.5 else 3.0 - 4.0 * bp) * 0.65 + sin(p_bass * 0.5) * 0.35
-            bass_env = 0.45 + 0.55 * ((1.0 - local_t) ** 1.15)
+            bp = (int(p_bass) & mask) * inv_lut
+            bass_val = (4.0 * bp - 1.0 if bp < 0.5 else 3.0 - 4.0 * bp) * 0.65 + lut[int(p_bass * 0.5) & mask] * 0.35
+            rem = 1.0 - local_t
+            bass_env = 0.45 + 0.55 * rem
 
             lead_val = 0.0
             if l_freq > 1.0:
-                p_lead += two_pi * l_freq * wow * inv_sr
-                p_harm += two_pi * (l_freq * 1.498) * wow * inv_sr
+                l_step = l_freq * wow * lut_per_sr
+                p_lead += l_step
+                p_harm += l_step * 1.498
                 l_atk = 1.0 if local_t * 16.0 >= 1.0 else local_t * 16.0
-                l_env = l_atk * ((1.0 - local_t) ** 1.45)
+                l_env = l_atk * rem * (0.4 + 0.6 * rem)
+                il = int(p_lead) & mask
                 if lead_wave == "square":
-                    lv = (1.0 if sin(p_lead) >= 0.0 else -1.0) * 0.55 + sin(p_lead) * 0.45
+                    lv = (1.0 if lut[il] >= 0.0 else -1.0) * 0.55 + lut[il] * 0.45
                 elif lead_wave == "saw":
-                    lv = (2.0 * ((p_lead * inv_two_pi) % 1.0) - 1.0) * 0.62 + sin(p_lead * 0.5) * 0.38
+                    lv = (2.0 * (il * inv_lut) - 1.0) * 0.62 + lut[int(p_lead * 0.5) & mask] * 0.38
                 elif lead_wave == "tri":
-                    tp = (p_lead * inv_two_pi) % 1.0
-                    lv = (4.0 * tp - 1.0 if tp < 0.5 else 3.0 - 4.0 * tp) * 0.7 + sin(p_lead * 2.0) * 0.25
+                    tp = il * inv_lut
+                    lv = (4.0 * tp - 1.0 if tp < 0.5 else 3.0 - 4.0 * tp) * 0.7 + lut[(il * 2) & mask] * 0.25
                 else:
-                    lv = sin(p_lead) * 0.72 + sin(p_lead * 2.0) * 0.22 + sin(p_lead * 3.0) * 0.06
-                lead_val = (lv + sin(p_harm) * 0.16) * l_env
+                    lv = lut[il] * 0.72 + lut[(il * 2) & mask] * 0.22 + lut[(il * 3) & mask] * 0.06
+                lead_val = (lv + lut[int(p_harm) & mask] * 0.16) * l_env
 
-            pad_val = (sin(p_pad) * 0.6 + sin(p_pad * 1.25) * 0.4) * 0.22
+            ipad = int(p_pad) & mask
+            pad_val = (lut[ipad] * 0.6 + lut[int(p_pad * 1.25) & mask] * 0.4) * 0.22
 
             perc = 0.0
             if s_idx % 4 == 0 and local_t < 0.45:
-                kt = local_t / 0.45
-                p_kick += two_pi * (102.0 - 62.0 * kt) * inv_sr
-                perc += sin(p_kick) * ((1.0 - kt) ** 2.2) * 0.34
+                kt = local_t * 2.2222
+                p_kick += (102.0 - 62.0 * kt) * lut_per_sr
+                kr = 1.0 - kt
+                perc += lut[int(p_kick) & mask] * (kr * kr) * 0.34
             else:
                 p_kick = 0.0
             if (s_idx % 4 == 2 or s_idx % 2 == 1) and local_t < 0.20:
                 hat_amp = 0.12 if s_idx % 4 == 2 else 0.055
-                perc += uniform(-1.0, 1.0) * ((1.0 - local_t * 5.0) ** 2.6) * hat_amp
+                hr = 1.0 - local_t * 5.0
+                perc += nz_lut[(i + nz_off) & nz_mask] * (hr * hr) * hat_amp
 
             delayed = echo_buf[echo_pos]
             dry = lead_val * 0.52 + delayed * 0.34
@@ -544,7 +649,7 @@ class SoundBank:
             if echo_pos >= echo_delay:
                 echo_pos = 0
 
-            tape_hiss = uniform(-1.0, 1.0) * hiss_amp
+            tape_hiss = nz_lut[(i + nz_off + 137) & nz_mask] * hiss_amp
             raw = bass_val * bass_env * 0.44 + dry + pad_val + perc + tape_hiss
             lp += lp_k * (raw - lp)
 
@@ -555,14 +660,18 @@ class SoundBank:
             else:
                 edge = 1.0
 
-            sample = int(tanh(lp * 1.15) * vol * edge * 32767.0)
+            x = lp * 1.15
+            soft = x / (1.0 + (x if x >= 0.0 else -x) * 0.45)
+            sample = int(soft * vol * edge * 32767.0)
             if sample > 32767:
                 sample = 32767
             elif sample < -32767:
                 sample = -32767
             buf[i] = sample
 
-        return ("pcm", _mono_to_pcm_bytes(buf, self._mixer_channels))
+        out_bytes = _mono_to_pcm_bytes(buf, self._mixer_channels)
+        _write_cached_pcm(cache_key, out_bytes)
+        return ("pcm", out_bytes)
 
     def _sound_from_computer_payload(self, idx, payload):
         kind, data = payload
@@ -635,16 +744,15 @@ class SoundBank:
         self._music_mode = target
         self._active_music_track = m_track
         self._music_playing_ready = False
+        trk = _get_track() if target != "none" else None
         if self._music_channel is None:
             return
         try:
             self._music_channel.stop()
-            if target != "none":
-                trk = _get_track()
-                if trk is not None:
-                    self._music_channel.play(trk, loops=-1)
-                    self._music_channel.set_volume(1.0, 1.0)
-                    self._music_playing_ready = True
+            if trk is not None:
+                self._music_channel.play(trk, loops=-1)
+                self._music_channel.set_volume(1.0, 1.0)
+                self._music_playing_ready = True
         except Exception:
             pass
 
@@ -695,10 +803,11 @@ class SoundBank:
             self.stop_computer_audio()
             return
         idx = int(track_idx) % len(COMPUTER_TRACKS)
-        if self._computer_channel is None:
-            return
         try:
             need_play = (not self._computer_playing) or (self._computer_track_idx != idx)
+            if self._computer_channel is None:
+                self._get_or_request_computer_track(idx)
+                return
             if not need_play and hasattr(self._computer_channel, "get_busy") and not self._computer_channel.get_busy():
                 need_play = True
             if need_play:

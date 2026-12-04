@@ -1,3 +1,5 @@
+import ast
+import base64
 import inspect
 import json
 import os
@@ -7,6 +9,8 @@ import shutil
 import subprocess
 import sys
 import traceback
+import urllib.parse
+import urllib.request
 import pygame
 import bosses
 import enemy
@@ -249,6 +253,32 @@ def _sanitize_mod_filename(name_hint):
     if not stem:
         stem = "custom_mod"
     return f"{stem}.py"
+
+
+def _extract_mod_title_hint(code_text, fallback="imported_mod"):
+    m = re.search(r'^\s*MOD_NAME\s*=\s*["\']([^"\']+)["\']', str(code_text or ""), re.MULTILINE)
+    if m and m.group(1).strip():
+        return m.group(1).strip()
+    m2 = re.search(r'["\']name(?:_en)?["\']\s*:\s*["\']([^"\']+)["\']', str(code_text or ""))
+    if m2 and m2.group(1).strip():
+        return m2.group(1).strip()
+    return fallback
+
+
+def decode_mod_share_code(text):
+    raw = str(text or "").strip()
+    if not raw.upper().startswith("DVMOD:"):
+        return None
+    b64 = re.sub(r"\s+", "", raw[6:])
+    if not b64:
+        raise ValueError("Empty DVMOD share code")
+    pad = "=" * ((4 - (len(b64) % 4)) % 4)
+    decoded = base64.urlsafe_b64decode((b64 + pad).encode("ascii"))
+    obj = json.loads(decoded.decode("utf-8"))
+    if not isinstance(obj, dict) or not str(obj.get("code") or "").strip():
+        raise ValueError("DVMOD code does not contain valid mod source")
+    fn_hint = str(obj.get("filename") or obj.get("title") or "shared_mod.py").strip()
+    return _sanitize_mod_filename(fn_hint), str(obj["code"])
 
 
 class ModAPI:
@@ -602,6 +632,76 @@ class ModManager:
         self.reload_all()
         return removed
 
+    def import_mod_from_source(self, source_text, filename_hint=""):
+        self._ensure_storage()
+        raw = str(source_text or "").strip()
+        if not raw:
+            return False, tr("mods_import_err_empty")
+
+        lang = get_lang()
+        fn_candidate = filename_hint
+        code_text = ""
+
+        try:
+            if raw.upper().startswith("DVMOD:"):
+                parsed = decode_mod_share_code(raw)
+                if not parsed:
+                    return False, ("Некорректный DVMOD-код" if lang == "ru" else "Invalid DVMOD share code")
+                fn_candidate, code_text = parsed
+            elif raw.lower().startswith(("http://", "https://")):
+                req = urllib.request.Request(
+                    raw,
+                    headers={"User-Agent": "DarkVault/1.2 ModImporter"},
+                )
+                with urllib.request.urlopen(req, timeout=8.0) as resp:
+                    payload = resp.read(131073)
+                    if len(payload) > 131072:
+                        return False, ("Файл мода слишком большой (>128 KB)" if lang == "ru" else "Mod file too large (>128 KB)")
+                    code_text = payload.decode("utf-8", errors="replace")
+                    hdr_fn = resp.headers.get("X-DarkVault-Filename") or ""
+                    if not hdr_fn:
+                        cd = resp.headers.get("Content-Disposition") or ""
+                        m_cd = re.search(r'filename="?([^";]+)"?', cd)
+                        if m_cd:
+                            hdr_fn = m_cd.group(1)
+                    if hdr_fn and not fn_candidate:
+                        fn_candidate = hdr_fn
+                if not fn_candidate:
+                    parsed_u = urllib.parse.urlparse(raw)
+                    segs = [s for s in parsed_u.path.split("/") if s and s.lower() != "raw"]
+                    if segs and segs[-1].lower().endswith(".py"):
+                        fn_candidate = segs[-1]
+                low_head = code_text.lstrip()[:200].lower()
+                if low_head.startswith("<!doctype html") or low_head.startswith("<html"):
+                    return False, (
+                        "Ссылка вернула HTML-страницу вместо .py. Используйте «Ссылка для игры» (/api/mods/.../raw)."
+                        if lang == "ru"
+                        else "URL returned HTML instead of a .py file. Copy the raw game link from the portal."
+                    )
+            else:
+                code_text = raw
+
+            if not str(code_text or "").strip():
+                return False, tr("mods_import_err_empty")
+
+            try:
+                ast.parse(code_text)
+            except SyntaxError as exc:
+                return False, f"SyntaxError line {exc.lineno}: {exc.msg}"
+
+            if not fn_candidate:
+                fn_candidate = _extract_mod_title_hint(code_text, "imported_mod")
+            safe_fn = _sanitize_mod_filename(fn_candidate)
+            if not code_text.endswith("\n"):
+                code_text += "\n"
+            saved_fn = self.save_mod(safe_fn, code_text, enable=True)
+            err = self.mod_errors.get(saved_fn, "")
+            if err:
+                return False, err
+            return True, saved_fn
+        except Exception as exc:
+            return False, f"{type(exc).__name__}: {exc}"
+
     def read_source_file(self, fname):
         if fname not in SOURCE_FILE_LIST:
             return f"# Source file '{fname}' is not available."
@@ -745,6 +845,9 @@ class ModBrowserScreen:
         self.hover_btn = ""
         self.hover_row = -1
         self.contacts_modal_open = False
+        self.import_modal_open = False
+        self.import_input = ""
+        self.import_error = ""
         self._load_active_file(force=True)
 
     def on_enter(self):
@@ -758,6 +861,8 @@ class ModBrowserScreen:
 
     def on_exit(self):
         self.contacts_modal_open = False
+        self.import_modal_open = False
+        self.import_error = ""
         self._set_focus("none")
 
     def _sync_scrap(self):
@@ -1373,6 +1478,7 @@ class ModBrowserScreen:
             "scroll_up": pygame.Rect(sb_x + sb_w - 30, cont_y, 28, 22),
             "scroll_dn": pygame.Rect(sb_x + sb_w - 30, cont_y + 412, 28, 22),
             "new_mod": pygame.Rect(sb_x, cont_y + 444, sb_w, 38),
+            "btn_import": pygame.Rect(sb_x, cont_y + 490, sb_w, 36),
 
             "info_bar": pygame.Rect(ed_x, cont_y, ed_w, 34),
             "code_box": pygame.Rect(ed_x, cbox_y, ed_w - 26, cbox_h),
@@ -1449,6 +1555,17 @@ class ModBrowserScreen:
         my = py + (ph - mh) // 2
         out["contacts_panel"] = pygame.Rect(mx, my, mw, mh)
         out["close_contacts"] = pygame.Rect(mx + mw - 166, my + mh - 56, 144, 36)
+
+        # Link / Code Import Modal Rects
+        imw, imh = 660, 326
+        imx = vw // 2 - imw // 2
+        imy = py + (ph - imh) // 2
+        out["import_panel"] = pygame.Rect(imx, imy, imw, imh)
+        out["import_field"] = pygame.Rect(imx + 22, imy + 108, imw - 44, 96)
+        out["import_paste"] = pygame.Rect(imx + 22, imy + 218, 128, 34)
+        out["import_clear"] = pygame.Rect(imx + 158, imy + 218, 114, 34)
+        out["import_cancel"] = pygame.Rect(imx + imw - 318, imy + imh - 54, 134, 36)
+        out["import_submit"] = pygame.Rect(imx + imw - 174, imy + imh - 54, 152, 36)
         return out
 
     def _list_row_rects(self, count):
@@ -1551,6 +1668,38 @@ class ModBrowserScreen:
             self._select_mod_by_name(fn)
             self._set_focus("code")
             self._set_status(f"Создан {fn}" if lang == "ru" else f"Created {fn}", 3.0)
+        elif bkey == "btn_import":
+            self.import_modal_open = True
+            self.import_error = ""
+            self._set_focus("import_input")
+        elif bkey == "import_paste":
+            p = self._paste_clipboard()
+            if p:
+                self.import_input = p.strip()
+                self.import_error = ""
+            self._set_focus("import_input")
+        elif bkey == "import_clear":
+            self.import_input = ""
+            self.import_error = ""
+            self._set_focus("import_input")
+        elif bkey == "import_cancel":
+            self.import_modal_open = False
+            self.import_error = ""
+            self._set_focus("none")
+        elif bkey == "import_submit":
+            ok, res = mod_manager.import_mod_from_source(self.import_input)
+            if ok:
+                self.import_modal_open = False
+                self.import_input = ""
+                self.import_error = ""
+                self.tab = 0
+                self.refresh_list(keep_selection=False)
+                self._select_mod_by_name(res)
+                self._set_focus("code")
+                self._set_status(f"{tr('mods_import_ok')}: {res}", 4.5)
+            else:
+                self.import_error = str(res)
+                self._set_focus("import_input")
         elif bkey == "btn_save" and self.tab == 0:
             self._save_current_mod(enable=True)
         elif bkey == "btn_toggle" and self.tab == 0 and self.active_filename:
@@ -1655,6 +1804,7 @@ class ModBrowserScreen:
             "ai_key": "ai_key_buf",
             "ai_key_bar": "ai_key_buf",
             "ai_endpoint": "ai_endpoint_buf",
+            "import_input": "import_input",
         }
         attr = attr_map.get(self.focus_target)
         if not attr:
@@ -1664,6 +1814,8 @@ class ModBrowserScreen:
         if event.key == pygame.K_RETURN:
             if self.focus_target == "find":
                 self._jump_find_match(1)
+            elif self.focus_target == "import_input":
+                self._trigger_button("import_submit")
             elif self.focus_target == "ai_prompt":
                 if ctrl:
                     self._run_ai_action()
@@ -1680,6 +1832,8 @@ class ModBrowserScreen:
                 self._update_find_matches()
             elif self.focus_target in ("ai_key", "ai_key_bar"):
                 self._sync_ai_key_from_buf(persist=False)
+            elif self.focus_target == "import_input":
+                self.import_error = ""
             return True
         if ctrl and event.key == pygame.K_v:
             p = self._paste_clipboard()
@@ -1693,6 +1847,8 @@ class ModBrowserScreen:
                     setattr(self, attr, val + p)
                 if self.focus_target == "find":
                     self._update_find_matches()
+                elif self.focus_target == "import_input":
+                    self.import_error = ""
             return True
         if ctrl and event.key == pygame.K_c:
             self._copy_clipboard(val)
@@ -1703,6 +1859,8 @@ class ModBrowserScreen:
                 self._update_find_matches()
             elif self.focus_target in ("ai_key", "ai_key_bar"):
                 self._sync_ai_key_from_buf(persist=False)
+            elif self.focus_target == "import_input":
+                self.import_error = ""
             return True
         if not self._text_input_active:
             uc = getattr(event, "unicode", "")
@@ -1712,6 +1870,8 @@ class ModBrowserScreen:
                     self._update_find_matches()
                 elif self.focus_target in ("ai_key", "ai_key_bar"):
                     self._sync_ai_key_from_buf(persist=False)
+                elif self.focus_target == "import_input":
+                    self.import_error = ""
                 return True
         return True
 
@@ -1723,18 +1883,21 @@ class ModBrowserScreen:
             "ai_key": "ai_key_buf",
             "ai_key_bar": "ai_key_buf",
             "ai_endpoint": "ai_endpoint_buf",
+            "import_input": "import_input",
         }
         attr = attr_map.get(self.focus_target)
         if not attr or not txt:
             return
         clean = txt.replace("\r", "")
-        if self.focus_target != "ai_prompt":
+        if self.focus_target not in ("ai_prompt", "import_input"):
             clean = clean.replace("\n", "")
         setattr(self, attr, getattr(self, attr) + clean)
         if self.focus_target == "find":
             self._update_find_matches()
         elif self.focus_target in ("ai_key", "ai_key_bar"):
             self._sync_ai_key_from_buf(persist=False)
+        elif self.focus_target == "import_input":
+            self.import_error = ""
 
     def handle_event(self, event):
         rc_map = self._rects()
@@ -1757,6 +1920,8 @@ class ModBrowserScreen:
             shift = bool(mods_key & pygame.KMOD_SHIFT)
 
             if event.key == pygame.K_ESCAPE:
+                if self.import_modal_open:
+                    return self._trigger_button("import_cancel")
                 if self.contacts_modal_open:
                     self.contacts_modal_open = False
                     return None
@@ -1772,6 +1937,11 @@ class ModBrowserScreen:
             if self.contacts_modal_open:
                 return None
 
+            if self.import_modal_open:
+                self._set_focus("import_input")
+                self._handle_small_field_key(event)
+                return None
+
             if ctrl and event.key == pygame.K_s and self.tab == 0 and self.active_filename:
                 self._save_current_mod(enable=True)
                 return None
@@ -1781,7 +1951,7 @@ class ModBrowserScreen:
                 self._set_focus("find")
                 return None
 
-            if self.focus_target in ("find", "ai_prompt", "ai_model", "ai_key", "ai_key_bar", "ai_endpoint"):
+            if self.focus_target in ("find", "ai_prompt", "ai_model", "ai_key", "ai_key_bar", "ai_endpoint", "import_input"):
                 self._handle_small_field_key(event)
                 return None
 
@@ -1951,6 +2121,14 @@ class ModBrowserScreen:
                 self.cursor_col = col
                 self._ensure_cursor_visible()
                 return None
+            if self.import_modal_open:
+                self.hover_btn = ""
+                self.hover_row = -1
+                for k in ("import_paste", "import_clear", "import_submit", "import_cancel"):
+                    if k in rc_map and rc_map[k].collidepoint(mx, my):
+                        self.hover_btn = k
+                        break
+                return None
             if self.contacts_modal_open:
                 self.hover_btn = ""
                 self.hover_row = -1
@@ -1960,7 +2138,7 @@ class ModBrowserScreen:
             self.hover_btn = ""
             self.hover_row = -1
             for k, r in rc_map.items():
-                if k not in ("panel", "code_box", "info_bar", "code_sb_track", "ai_panel", "ai_output", "contacts_panel", "close_contacts") and r.collidepoint(mx, my):
+                if k not in ("panel", "code_box", "info_bar", "code_sb_track", "ai_panel", "ai_output", "contacts_panel", "close_contacts", "import_panel", "import_field", "import_paste", "import_clear", "import_submit", "import_cancel") and r.collidepoint(mx, my):
                     self.hover_btn = k
                     break
             for vi, r in enumerate(row_rects):
@@ -1976,7 +2154,7 @@ class ModBrowserScreen:
         if event.type == pygame.MOUSEBUTTONDOWN:
             btn = getattr(event, "button", 0)
             if btn in (4, 5):
-                if self.contacts_modal_open:
+                if self.contacts_modal_open or self.import_modal_open:
                     return None
                 step = -3 if btn == 4 else 3
                 ev_pos = getattr(event, "pos", None)
@@ -1991,6 +2169,16 @@ class ModBrowserScreen:
                 if pos is None:
                     return None
                 mx, my = pos
+                if self.import_modal_open:
+                    for k in ("import_paste", "import_clear", "import_submit", "import_cancel"):
+                        if k in rc_map and rc_map[k].collidepoint(mx, my):
+                            return self._trigger_button(k)
+                    if "import_field" in rc_map and rc_map["import_field"].collidepoint(mx, my):
+                        self._set_focus("import_input")
+                        return None
+                    if "import_panel" in rc_map and not rc_map["import_panel"].collidepoint(mx, my):
+                        return self._trigger_button("import_cancel")
+                    return None
                 if self.contacts_modal_open:
                     if "close_contacts" in rc_map and rc_map["close_contacts"].collidepoint(mx, my):
                         return self._trigger_button("close_contacts")
@@ -2006,7 +2194,7 @@ class ModBrowserScreen:
                 if self.find_open:
                     visible_keys += ["find_prev", "find_next", "find_close"]
                 if self.tab == 0:
-                    visible_keys += ["new_mod", "btn_save", "btn_toggle", "btn_del", "snip_hero", "snip_item", "snip_buff"]
+                    visible_keys += ["new_mod", "btn_import", "btn_save", "btn_toggle", "btn_del", "snip_hero", "snip_item", "snip_buff"]
                 else:
                     visible_keys += ["copy_mod"]
                 if self.ai_open:
@@ -2173,6 +2361,12 @@ class ModBrowserScreen:
             pygame.draw.rect(screen, (236, 236, 236) if hov else (32, 32, 32), nm_rc, border_radius=6)
             pygame.draw.rect(screen, (176, 176, 176), nm_rc, 1, border_radius=6)
             blit_text_fitted(screen, nm_rc, ui.font_small, tr("mods_new"), (12, 12, 12) if hov else PALETTE["text_main"], pad_x=8)
+
+            im_rc = rc_map["btn_import"]
+            hov_im = self.hover_btn == "btn_import"
+            pygame.draw.rect(screen, (236, 236, 236) if hov_im else (36, 38, 42), im_rc, border_radius=6)
+            pygame.draw.rect(screen, (192, 196, 206), im_rc, 1, border_radius=6)
+            blit_text_fitted(screen, im_rc, ui.font_small, tr("mods_import_btn"), (12, 12, 12) if hov_im else PALETTE["text_main"], pad_x=8)
 
         # File header & live syntax check badge
         info_bar = rc_map["info_bar"]
@@ -2504,3 +2698,51 @@ class ModBrowserScreen:
                 pygame.draw.rect(screen, (238, 238, 238) if hov else (32, 32, 34), brc, border_radius=6)
                 pygame.draw.rect(screen, (248, 248, 248) if hov else (126, 126, 132), brc, 1, border_radius=6)
                 blit_text_fitted(screen, brc, ui.font_tiny, lbl, (12, 12, 12) if hov else PALETTE["text_main"], pad_x=6, pad_y=1)
+
+        # Link / Code Import Modal
+        if self.import_modal_open and "import_panel" in rc_map:
+            scr_sz = screen.get_size()
+            dim = getattr(self, "_contacts_dim", None)
+            if dim is None or dim.get_size() != scr_sz:
+                dim = pygame.Surface(scr_sz, pygame.SRCALPHA)
+                dim.fill((4, 4, 4, 185))
+                self._contacts_dim = dim
+            screen.blit(dim, (0, 0))
+
+            ip = rc_map["import_panel"]
+            pygame.draw.rect(screen, (16, 16, 18), ip, border_radius=12)
+            pygame.draw.rect(screen, (200, 204, 212), ip, 2, border_radius=12)
+
+            it_s = fit_text_surf(ui.font_big, tr("mods_import_title"), PALETTE["text_main"], ip.w - 44)
+            screen.blit(it_s, (ip.x + 22, ip.y + 18))
+            pygame.draw.line(screen, (64, 64, 70), (ip.x + 22, ip.y + 52), (ip.right - 22, ip.y + 52), 1)
+
+            hint_rc = pygame.Rect(ip.x + 16, ip.y + 58, ip.w - 32, 44)
+            self._draw_wrapped_text(screen, hint_rc, ui.font_small, tr("mods_import_hint"), PALETTE["text_muted"], 0, 2)
+
+            if_rc = rc_map["import_field"]
+            pygame.draw.rect(screen, (10, 10, 12), if_rc, border_radius=6)
+            pygame.draw.rect(screen, (236, 236, 236) if self.focus_target == "import_input" else (86, 86, 94), if_rc, 1, border_radius=6)
+            disp_in = self.import_input + ("|" if self.focus_target == "import_input" and int(self.cursor_blink * 0.08) % 2 == 0 else "")
+            if disp_in:
+                self._draw_wrapped_text(screen, if_rc, mono_font, disp_in, (236, 236, 236), 0, 5)
+            else:
+                ph = "https://.../api/mods/.../raw  |  DVMOD:..."
+                self._draw_wrapped_text(screen, if_rc, mono_font, ph, PALETTE["text_dim"], 0, 3)
+
+            if self.import_error:
+                err_rc = pygame.Rect(ip.x + 22, ip.y + 258, ip.w - 44, 20)
+                blit_text_fitted(screen, err_rc, ui.font_tiny, self.import_error, (236, 145, 145), align="left", pad_x=0)
+
+            for bk, bl_key, hi in (
+                ("import_paste", "mods_import_paste", False),
+                ("import_clear", "mods_import_clear", False),
+                ("import_cancel", "mods_import_cancel", False),
+                ("import_submit", "mods_import_submit", True),
+            ):
+                brc = rc_map[bk]
+                hov = self.hover_btn == bk
+                fill = (238, 238, 238) if hov else ((52, 54, 62) if hi else (28, 28, 30))
+                pygame.draw.rect(screen, fill, brc, border_radius=6)
+                pygame.draw.rect(screen, (248, 248, 248) if (hov or hi) else (112, 112, 120), brc, 1, border_radius=6)
+                blit_text_fitted(screen, brc, ui.font_tiny, tr(bl_key), (12, 12, 12) if hov else PALETTE["text_main"], pad_x=6, pad_y=1)

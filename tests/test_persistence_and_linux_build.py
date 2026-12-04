@@ -145,8 +145,14 @@ class TestPersistenceTouchAndKeybinds(_IsolatedDataMixin, unittest.TestCase):
         jump_rect = dict(lay["kb_rects"])["jump"]
 
         # Click Jump row, press Q, then bind Melee via Cyrillic 'с' (ord('с') == 1089 -> K_c)
+        pr = g._present_rect
+        vw = settings.get_view_width()
+        win_jump = (
+            int(round(pr.x + jump_rect.centerx * (pr.w / float(vw)))),
+            int(round(pr.y + jump_rect.centery * (pr.h / float(settings.SCREEN_HEIGHT)))),
+        )
         self._pump(g, [
-            _ev(pygame.MOUSEBUTTONDOWN, button=1, pos=jump_rect.center),
+            _ev(pygame.MOUSEBUTTONDOWN, button=1, pos=win_jump),
             _ev(pygame.KEYDOWN, key=pygame.K_q),
         ])
         self.assertEqual(settings.get_keybind("jump"), pygame.K_q)

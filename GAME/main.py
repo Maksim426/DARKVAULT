@@ -508,7 +508,7 @@ class TitlePreviewSimulator:
             return
 
         if low_power or menu_dimmed:
-            step_thresh = (2.5 if menu_dimmed else 1.8) if low_power else 1.8
+            step_thresh = 1.8
             self._skip_acc += dt
             if self._skip_acc < step_thresh:
                 return
@@ -607,6 +607,18 @@ class TitlePreviewSimulator:
             should_render = bool(self._dirty)
             if not should_render:
                 screen.blit(self._cached_surf, (0, 0))
+                if self.fade_alpha > 1.0:
+                    if self._fade_surf is None or self._fade_vw != vw:
+                        self._fade_surf = pygame.Surface((vw, SCREEN_HEIGHT))
+                        if pygame.display.get_init() and pygame.display.get_surface() is not None:
+                            try:
+                                self._fade_surf = self._fade_surf.convert()
+                            except Exception:
+                                pass
+                        self._fade_surf.fill((6, 6, 6))
+                        self._fade_vw = vw
+                    self._fade_surf.set_alpha(int(clamp(self.fade_alpha, 0, 255)))
+                    screen.blit(self._fade_surf, (0, 0))
                 return bool(menu_dimmed)
             self._dirty = False
             draw_dst = self._cached_surf
@@ -649,16 +661,21 @@ class TitlePreviewSimulator:
                 self.demo_player.y,
                 self.room,
                 time_acc=self.timer,
-                lantern_fuel=1.08,
+                lantern_fuel=1.12,
                 aim_dir=self.demo_player.facing,
                 extra_lights=extras,
                 preview_mode=fast_preview,
             )
 
         if use_buf:
-            draw_dst.fill((6, 6, 6))
+            draw_dst.fill((12, 12, 12))
             draw_wide_backdrop(draw_dst, vw, world_ox, self.room.theme, extra_pad=32)
             draw_dst.blit(target, (world_ox, 0))
+
+        if use_cache:
+            if menu_dimmed:
+                draw_dst.fill((184, 184, 184), special_flags=pygame.BLEND_MULT)
+            screen.blit(self._cached_surf, (0, 0))
 
         if self.fade_alpha > 1.0:
             if self._fade_surf is None or self._fade_vw != vw:
@@ -671,12 +688,9 @@ class TitlePreviewSimulator:
                 self._fade_surf.fill((6, 6, 6))
                 self._fade_vw = vw
             self._fade_surf.set_alpha(int(clamp(self.fade_alpha, 0, 255)))
-            draw_dst.blit(self._fade_surf, (0, 0))
+            screen.blit(self._fade_surf, (0, 0))
 
         if use_cache:
-            if menu_dimmed:
-                draw_dst.fill((126, 126, 126), special_flags=pygame.BLEND_MULT)
-            screen.blit(self._cached_surf, (0, 0))
             return bool(menu_dimmed)
         return False
 
@@ -952,7 +966,7 @@ class Game:
                 pass
         if self._menu_dim is None or self._menu_dim.get_width() != target_vw or self._menu_dim.get_height() != SCREEN_HEIGHT:
             self._menu_dim = pygame.Surface((target_vw, SCREEN_HEIGHT), pygame.SRCALPHA)
-            self._menu_dim.fill((6, 6, 6, 132))
+            self._menu_dim.fill((6, 6, 6, 86))
             if ref is not None:
                 try:
                     self._menu_dim = self._menu_dim.convert_alpha(ref)
@@ -1214,22 +1228,20 @@ class Game:
             self.display_surf.fill((4, 4, 4), (0, pr.bottom, dw, dh - pr.bottom))
         use_smooth = (not is_android()) and (GAME_SETTINGS.get("effects_quality", "high") == "ultra") and (pr.w <= 1920)
         scale_fn = pygame.transform.smoothscale if use_smooth else pygame.transform.scale
-        if self.display_surf.get_bitsize() == self.screen.get_bitsize():
-            if pr.topleft == (0, 0) and pr.size == (dw, dh):
-                scale_fn(self.screen, (dw, dh), self.display_surf)
-                return
+        if self._present_buf is None or self._present_buf.get_size() != pr.size:
             try:
-                sub = self.display_surf.subsurface(pr)
-                scale_fn(self.screen, (pr.w, pr.h), sub)
+                self._present_buf = pygame.Surface(pr.size).convert(self.screen)
+            except Exception:
+                self._present_buf = pygame.Surface(pr.size)
+        if self._present_buf.get_bitsize() == self.screen.get_bitsize():
+            try:
+                scale_fn(self.screen, (pr.w, pr.h), self._present_buf)
+                self.display_surf.blit(self._present_buf, pr.topleft)
                 return
             except Exception:
                 pass
-        if self._present_buf is not None and self._present_buf.get_bitsize() == self.screen.get_bitsize() and self._present_buf.get_size() == pr.size:
-            scale_fn(self.screen, (pr.w, pr.h), self._present_buf)
-            self.display_surf.blit(self._present_buf, pr.topleft)
-        else:
-            scaled = scale_fn(self.screen, (pr.w, pr.h))
-            self.display_surf.blit(scaled, pr.topleft)
+        scaled = scale_fn(self.screen, (pr.w, pr.h))
+        self.display_surf.blit(scaled, pr.topleft)
 
     def _get_loading_art(self, vw):
         max_w = max(320, min(920, int(vw * 0.76)))

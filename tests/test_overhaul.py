@@ -483,6 +483,8 @@ class _IsolatedDataMixin:
         if hasattr(settings, "_SETTINGS_PATH"):
             settings._SETTINGS_PATH = os.path.join(self._td.name, "user_settings.json")
         settings.set_view_width(settings.BASE_WIDTH)
+        if hasattr(settings, "_DESKTOP_BOUNDS"):
+            settings._DESKTOP_BOUNDS = (0, 0)
 
     def _exit_temp_data(self):
         settings.GAME_SETTINGS.clear()
@@ -493,6 +495,8 @@ class _IsolatedDataMixin:
         if hasattr(settings, "_SETTINGS_PATH") and self._old_settings_path is not None:
             settings._SETTINGS_PATH = self._old_settings_path
         settings.set_view_width(settings.BASE_WIDTH)
+        if hasattr(settings, "_DESKTOP_BOUNDS"):
+            settings._DESKTOP_BOUNDS = (0, 0)
         _DISP_INFO.current_w = self._old_disp_w
         _DISP_INFO.current_h = self._old_disp_h
         self._td.cleanup()
@@ -1171,6 +1175,136 @@ class TestHeadlessGameSmoke(unittest.TestCase, _IsolatedDataMixin):
         self.assertEqual(game.acc_cat_filter, "explore")
         game._handle_accounts_click(unl_rc.centerx, unl_rc.centery)
         self.assertFalse(game.acc_only_unlocked)
+
+
+class TestDesktopVisualsBossRolesAndModImport(unittest.TestCase, _IsolatedDataMixin):
+    def setUp(self):
+        self._enter_temp_data()
+
+    def tearDown(self):
+        self._exit_temp_data()
+
+    def test_desktop_floor_contrast_lighting_and_present_buffer(self):
+        import lighting as lighting_mod
+
+        for fl in range(1, 6):
+            theme = settings.FLOOR_THEMES[fl]
+            self.assertGreaterEqual(min(theme["floor_a"]), 36)
+            self.assertGreaterEqual(theme["wall_trim"][0] - theme["floor_a"][0], 40)
+            self.assertGreaterEqual(theme["ambient"], 0.38)
+
+        ls = lighting_mod.LightingSystem(settings.BASE_WIDTH, settings.SCREEN_HEIGHT)
+        self.assertGreaterEqual(ls.shadow_buf.get_width(), 120)
+        rm = room_mod.Room((0, 0), room_type="normal", floor_level=1, layout_key="empty")
+        dest_screen = pygame.Surface((settings.BASE_WIDTH, settings.SCREEN_HEIGHT))
+        ls.render(dest_screen, 640.0, 360.0, rm, time_acc=1.0, lantern_fuel=1.0)
+        self.assertIsNotNone(ls.shadow_buf)
+
+        g = main_mod.Game()
+        g.screen = pygame.Surface((1280, 720))
+        g.window_surface = pygame.Surface((1600, 900))
+        g._present_frame()
+        self.assertIsNotNone(g._present_buf)
+        self.assertEqual(g._present_buf.get_size(), g._present_rect.size)
+
+    def test_diverse_boss_roles_active_in_phase1_across_floors(self):
+        import boss_profiles as bp_mod
+        import bosses as bosses_mod
+
+        # Every floor boss pool has cardinal, builder, thrower, and teleporter roles
+        for fl in range(1, 6):
+            pool = bosses_mod.FLOOR_BOSS_POOLS[fl]
+            roles = {bp_mod.BOSS_COMBAT_ROLES.get(k) for k in pool}
+            for req in ("cardinal", "builder", "thrower", "teleporter"):
+                self.assertIn(req, roles, f"Floor {fl} missing boss archetype {req}")
+
+        # Test Phase-1 signature behaviors for each archetype
+        player = player_mod.Player(640.0, 420.0, "isaac")
+        role_samples = {
+            "cardinal": "haunt",
+            "builder": "chub",
+            "thrower": "dangle",
+            "teleporter": "little_horn",
+        }
+        for role, key in role_samples.items():
+            rm = room_mod.Room((0, 0), room_type="boss", floor_level=1, layout_key="empty")
+            b = bosses_mod.BossBase(640.0, 240.0, key, floor_level=1)
+            self.assertEqual(b.combat_role, role)
+            b.phase = 1
+            b.state_timer = 0.0
+            b.windup_timer = 0.0
+            b.sig_cd = 0.0 if role == "cardinal" else 90.0
+            b.wall_cd = 0.0 if role == "builder" else 180.0
+            b.blink_cd = 0.0 if role == "teleporter" else 180.0
+            bullets = []
+            enemies = []
+            if role == "thrower":
+                b._execute_pending_action_test = True
+                b._begin_windup("mortar", 10.0, 0.0, 1.0, telegraph_mode="ring")
+                b.update(player, rm, bullets, enemies, dt=12.0)
+            else:
+                b.update(player, rm, bullets, enemies, dt=1.0)
+                if role != "teleporter" and b.windup_timer > 0:
+                    b.update(player, rm, bullets, enemies, dt=b.windup_timer + 1.0)
+            if role == "cardinal":
+                self.assertTrue(len(b.beams) >= 1 or len(bullets) >= 4)
+            elif role == "builder":
+                self.assertTrue(len(b.spawned_walls) >= 1)
+            elif role == "thrower":
+                self.assertTrue(any(getattr(bl, "lobbed", False) for bl in bullets))
+            elif role == "teleporter":
+                self.assertTrue(b.telegraph_r > 0.0 and len(bullets) >= 8)
+
+    def test_mod_import_by_dvmod_code_and_raw_url(self):
+        import base64
+        import json
+        import mods as mods_mod
+
+        mgr = mods_mod.ModManager()
+        code_body = (
+            'MOD_NAME = "Imported Star"\n'
+            'MOD_DESC = "Imported via DVMOD code"\n'
+            'def on_register(api):\n'
+            '    api.log("star ready")\n'
+        )
+        payload = json.dumps({"filename": "../../bad_path/imported_star.py", "title": "Imported Star", "code": code_body})
+        b64 = base64.urlsafe_b64encode(payload.encode("utf-8")).decode("ascii").rstrip("=")
+        ok, res = mgr.import_mod_from_source("DVMOD:" + b64)
+        self.assertTrue(ok, res)
+        self.assertEqual(res, "imported_star.py")
+        self.assertTrue(mgr.enabled_map.get("imported_star.py"))
+
+        # Mocked HTTP raw URL download
+        class _FakeResp:
+            def __init__(self, data_bytes, hdrs):
+                self._data = data_bytes
+                self.headers = hdrs
+
+            def read(self, n=-1):
+                return self._data[:n] if n > 0 else self._data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        raw_code = b'MOD_NAME = "Net Pack"\ndef on_register(api):\n    api.log("net ok")\n'
+        with patch("urllib.request.urlopen", return_value=_FakeResp(raw_code, {"X-DarkVault-Filename": "net_pack.py"})):
+            ok_url, res_url = mgr.import_mod_from_source("https://darkvault-1.ai.studio/api/mods/mod_1/raw")
+        self.assertTrue(ok_url, res_url)
+        self.assertEqual(res_url, "net_pack.py")
+
+        # Syntax error & HTML page rejections
+        ok_bad, msg_bad = mgr.import_mod_from_source("def broken(:\n  pass")
+        self.assertFalse(ok_bad)
+        self.assertIn("SyntaxError", msg_bad)
+
+        html_bytes = b"<!DOCTYPE html><html><body>Not a mod</body></html>"
+        with patch("urllib.request.urlopen", return_value=_FakeResp(html_bytes, {})):
+            ok_html, msg_html = mgr.import_mod_from_source("https://darkvault-1.ai.studio/index.html")
+        self.assertFalse(ok_html)
+        self.assertIn("HTML", msg_html)
 
 
 if __name__ == "__main__":

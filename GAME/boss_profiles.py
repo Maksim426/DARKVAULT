@@ -863,17 +863,111 @@ BOSS_SIGNATURE_PROFILES = {
 }
 
 
+BOSS_COMBAT_ROLES = {
+    # Floor 1: balanced across all 4 archetypes from Phase 1
+    "monstro": "thrower",
+    "dangle": "thrower",
+    "turdlings": "thrower",
+    "blight_ovum": "thrower",
+    "fistula": "thrower",
+    "duke": "cardinal",
+    "steven": "cardinal",
+    "haunt": "cardinal",
+    "famine": "cardinal",
+    "larry": "builder",
+    "widow": "builder",
+    "dingle": "builder",
+    "gurglings": "builder",
+    "little_horn": "teleporter",
+    "rag_man": "teleporter",
+    "pin": "teleporter",
+    "gemini": "teleporter",
+
+    # Floor 2
+    "mega_maw": "cardinal",
+    "the_gate": "cardinal",
+    "eclipse_warden": "cardinal",
+    "gurdy": "builder",
+    "mega_fatty": "builder",
+    "carrion_queen": "builder",
+    "big_horn": "builder",
+    "chub": "builder",
+    "gurdy_jr": "thrower",
+    "pestilence": "thrower",
+    "peep": "thrower",
+    "husk": "thrower",
+    "polycephalus": "teleporter",
+    "wretched": "teleporter",
+
+    # Floor 3
+    "sisters_vis": "cardinal",
+    "forsaken": "cardinal",
+    "krampus": "cardinal",
+    "fallen": "cardinal",
+    "frail": "cardinal",
+    "adversary": "builder",
+    "void_architect": "builder",
+    "brownie": "thrower",
+    "blastocyst": "thrower",
+    "headless_horseman": "thrower",
+    "rag_mega": "teleporter",
+    "stain": "teleporter",
+    "dark_one": "teleporter",
+
+    # Floor 4
+    "it_lives": "cardinal",
+    "uriel": "cardinal",
+    "gabriel": "cardinal",
+    "mom": "builder",
+    "war": "builder",
+    "moms_heart": "thrower",
+    "death": "thrower",
+    "isaac_boss": "teleporter",
+    "blue_baby": "teleporter",
+
+    # Floor 5
+    "hush": "cardinal",
+    "pale_seraph": "cardinal",
+    "mega_satan": "builder",
+    "satan": "thrower",
+    "delirium": "teleporter",
+    "the_lamb": "teleporter",
+
+    # Minibosses
+    "lust": "teleporter",
+    "wrath": "builder",
+    "gluttony": "cardinal",
+    "greed": "cardinal",
+    "sloth": "thrower",
+    "envy": "thrower",
+    "pride": "cardinal",
+}
+
+for _bkey, _bprof in BOSS_SIGNATURE_PROFILES.items():
+    _role = BOSS_COMBAT_ROLES.get(_bkey, "cardinal")
+    _bprof["combat_role"] = _role
+    if _role == "builder":
+        _bprof["wall_min_phase"] = 1
+        if _bprof.get("wall_pattern", "none") == "none":
+            _bprof["wall_pattern"] = "pillars"
+    elif _role == "cardinal":
+        _bprof["beam_min_phase"] = 1
+        if _bprof.get("beam_pattern", "none") == "none":
+            _bprof["beam_pattern"] = "cross"
+
+
 def get_boss_profile(boss_key):
     return BOSS_SIGNATURE_PROFILES.get(
         boss_key,
         {
+            "combat_role": BOSS_COMBAT_ROLES.get(boss_key, "cardinal"),
             "sig_p1": "flame_helix",
             "sig_p2": "seismic_stomp",
             "sig_p3": "bone_ring_beam",
             "wall_pattern": "pillars",
             "beam_pattern": "cross",
             "wall_min_phase": 2,
-            "beam_min_phase": 2,
+            "beam_min_phase": 1,
             "taunt_p1": ("Тьма испытывает тебя!", "The dark tests your resolve!"),
             "taunt_p2": ("Арена меняется!", "The arena shifts!"),
             "taunt_p3": ("ПОСЛЕДНИЙ РУБЕЖ!", "FINAL STAND!"),
