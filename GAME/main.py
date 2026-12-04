@@ -1067,24 +1067,17 @@ class Game:
             ]
             for size, flags in fs_tries:
                 try:
-                    self.display_surf = pygame.display.set_mode(size, flags, 32)
+                    self.display_surf = pygame.display.set_mode(size, flags)
                     break
                 except Exception:
-                    try:
-                        self.display_surf = pygame.display.set_mode(size, flags)
-                        break
-                    except Exception:
-                        self.display_surf = None
+                    self.display_surf = None
         else:
             win_size = tuple(metrics["mode_size"])
             self.display_surf = None
             try:
-                self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE, 32)
+                self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE)
             except Exception:
-                try:
-                    self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE)
-                except Exception:
-                    self.display_surf = None
+                self.display_surf = None
         if self.display_surf is None:
             # Bulletproof recovery for Linux / Wayland / X11 / headless
             GAME_SETTINGS["fullscreen"] = False
@@ -1644,34 +1637,9 @@ class Game:
                     pass
 
         try:
-            bake_queue = []
-            seen_coords = set()
-            if self.current_room is not None:
-                bake_queue.append(self.current_room)
-                seen_coords.add(self.current_coord)
-            for door in getattr(self.current_room, "doors", {}).values() if self.current_room is not None else ():
-                nb = self.rooms.get(door.target_coord)
-                if nb is not None and door.target_coord not in seen_coords:
-                    bake_queue.append(nb)
-                    seen_coords.add(door.target_coord)
-            for coord, rm in getattr(self, "rooms", {}).items():
-                if coord not in seen_coords and getattr(rm, "room_type", "") in ("boss", "treasure", "shop", "library"):
-                    bake_queue.append(rm)
-                    seen_coords.add(coord)
-            for coord, rm in getattr(self, "rooms", {}).items():
-                if coord not in seen_coords:
-                    bake_queue.append(rm)
-                    seen_coords.add(coord)
-
-            max_bake = 6 if is_android() else min(24, len(bake_queue))
-            bake_targets = bake_queue[:max_bake]
-            tot_b = max(1, len(bake_targets))
-            for bi, rm in enumerate(bake_targets):
-                if getattr(rm, "_baked_bg", None) is None and hasattr(rm, "_bake_background"):
-                    rm._bake_background()
-                if (bi + 1) % 3 == 0 or bi + 1 == tot_b:
-                    _emit(0.72 * ((bi + 1) / float(tot_b)))
-
+            if self.current_room is not None and getattr(self.current_room, "_baked_bg", None) is None and hasattr(self.current_room, "_bake_background"):
+                self.current_room._bake_background()
+            _emit(0.65)
             vw = get_view_width()
             world_ox = get_world_offset_x()
             if world_ox > 0 and self.current_room is not None and self.screen is not None:
@@ -1681,33 +1649,13 @@ class Game:
                 light_w=getattr(self.lighting, "lw", None),
                 light_h=getattr(self.lighting, "lh", None),
             )
-            _emit(0.84)
+            _emit(0.90)
             scratch = getattr(self, "_world_surf", None) or self.screen
             if scratch is not None and self.current_room is not None:
-                self.current_room.draw(scratch, 0.0, draw_dust=True)
-                for rm in self.rooms.values():
-                    for obs in getattr(rm, "obstacles", ()):
-                        if getattr(obs, "alive", False) and hasattr(obs, "draw"):
-                            obs.draw(scratch, self.current_room.theme, 0.0)
-                    for e in getattr(rm, "enemies", ())[:4]:
-                        if getattr(e, "alive", True) and hasattr(e, "draw"):
-                            e.draw(scratch)
-                    for b in getattr(rm, "bosses", ())[:2]:
-                        if getattr(b, "alive", True) and hasattr(b, "draw"):
-                            b.draw(scratch)
+                self.current_room.draw(scratch, 0.0, draw_dust=False)
                 for cp in (self.player, self.player2):
                     if cp is not None and hasattr(cp, "draw"):
                         cp.draw(scratch)
-                if self.lighting is not None and self.player is not None:
-                    self.lighting.render(
-                        scratch,
-                        self.player.x,
-                        self.player.y,
-                        self.current_room,
-                        time_acc=0.0,
-                        lantern_fuel=1.0,
-                        aim_dir=self.player.facing,
-                    )
             _emit(1.0)
         except Exception:
             pass
