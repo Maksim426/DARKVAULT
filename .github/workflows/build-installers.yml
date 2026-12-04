@@ -288,16 +288,16 @@ jobs:
 
       - name: Push Builds to itch.io (Butler)
         env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY || secrets.ITCH_API_KEY || secrets.ITCHIO_API_KEY || secrets.ITCH_KEY || vars.BUTLER_API_KEY || vars.ITCH_API_KEY }}
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY || secrets.ITCH_API_KEY || secrets.ITCHIO_API_KEY || secrets.ITCH_KEY || secrets.ITCHIO_KEY || secrets.ITCH_BUTLER_KEY || vars.BUTLER_API_KEY || vars.ITCH_API_KEY }}
         run: |
           if [ -z "$BUTLER_API_KEY" ]; then
-            echo "::error::BUTLER_API_KEY is empty. Add it under Settings -> Secrets and variables -> Actions -> Repository secrets (name: BUTLER_API_KEY)."
+            echo "::warning::BUTLER_API_KEY пуст. Добавьте его в Settings -> Secrets and variables -> Actions -> Repository secrets (имя: BUTLER_API_KEY), чтобы публиковать сборки на itch.io."
             {
               echo ""
               echo "### itch.io (Butler)"
-              echo "Публикация на itch.io не выполнена: секрет \`BUTLER_API_KEY\` пуст или добавлен не в \`Settings -> Secrets and variables -> Actions -> Repository secrets\`."
+              echo "Публикация на itch.io пропущена: секрет \`BUTLER_API_KEY\` не найден в \`Settings -> Secrets and variables -> Actions -> Repository secrets\`."
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            exit 0
           fi
 
           mkdir -p /tmp/butler_dl
@@ -327,7 +327,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Announce Update in Telegram & VK
-        if: ${{ success() }}
+        if: ${{ !cancelled() }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}

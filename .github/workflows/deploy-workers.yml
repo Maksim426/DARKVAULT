@@ -63,12 +63,15 @@ jobs:
           put_secret "GEMINI_API_KEY" "$GEMINI_API_KEY"
 
       - name: Register Telegram Webhook URL
-        if: ${{ (secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN) != '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
           TELEGRAM_WEBHOOK_URL: ${{ vars.TELEGRAM_WEBHOOK_URL || 'https://darkvaultassistantbot.maksimpoliebko100.workers.dev/' }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
         run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::warning::TELEGRAM_BOT_TOKEN не задан в Repository secrets — шаг setWebhook пропущен."
+            exit 0
+          fi
           node -e '
             const token = process.env.TELEGRAM_BOT_TOKEN;
             const url = process.env.TELEGRAM_WEBHOOK_URL;

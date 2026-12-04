@@ -410,6 +410,16 @@ test("GitHub Actions workflows and worker configurations are properly wired with
   assert.ok(deployWf.includes("workingDirectory: workers/vk"));
   assert.ok(deployWf.includes("darkvaultassistantbot.maksimpoliebko100.workers.dev"));
 
+  for (const [name, content] of [
+    ["build-installers.yml", buildWf],
+    ["deploy-workers.yml", deployWf],
+  ]) {
+    const illegalIfs = content
+      .split(/\r?\n/)
+      .filter((line) => /^\s*if:\s*/.test(line) && /\bsecrets\./.test(line));
+    assert.deepEqual(illegalIfs, [], `${name} must never reference secrets in if: expressions`);
+  }
+
   const tgWrangler = fs.readFileSync(path.resolve("workers/tg/wrangler.toml"), "utf8");
   assert.ok(tgWrangler.includes('main = "index.js"'));
   assert.ok(tgWrangler.includes('TELEGRAM_ADMIN_ID = "7119488676"'));
