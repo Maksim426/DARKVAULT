@@ -104,6 +104,7 @@ from settings import (
     is_phone_layout,
     mark_boot_start,
     normalize_key_code,
+    prewarm_common_render_caches,
     render_text_cached,
     reset_keybinds,
     safe_read_json,
@@ -441,11 +442,21 @@ class TitlePreviewSimulator:
         self._skip_acc = 0.0
         self._cached_surf = None
         self._cached_vw = 0
+        self._cached_dimmed = False
         self._fade_surf = None
         self._fade_vw = 0
         self._render_tick = 0
         self._dirty = True
         self.load_scene(0)
+
+    def invalidate_cache(self):
+        self._cached_surf = None
+        self._cached_vw = 0
+        self._cached_dimmed = False
+        self._skip_acc = 0.0
+        self._dirty = True
+        if self.room is not None and hasattr(self.room, "release_baked_bg"):
+            self.room.release_baked_bg()
 
     def load_scene(self, idx):
         self.scene_idx = idx % len(self.SCENES)
@@ -478,11 +489,13 @@ class TitlePreviewSimulator:
             self.room = Room((0, 0), room_type="boss", floor_level=3, layout_key="empty")
             self.room.bosses = spawn_boss_for_room(self.room, "eclipse_warden", cx + 135, cy - 25, 1)
 
+        if hasattr(self.room, "_bake_background"):
+            self.room._bake_background()
         self.demo_player = Player(cx - 125, cy + 45, "isaac")
         self.demo_player.invuln_timer = 9999.0
         self.demo_player.preview_mode = True
 
-    def update(self, dt=1.0, low_power=False):
+    def update(self, dt=1.0, low_power=False, menu_dimmed=True):
         self.timer += dt
         if self.fade_alpha > 0.0:
             self.fade_alpha = max(0.0, self.fade_alpha - 10.0 * dt)
@@ -490,11 +503,12 @@ class TitlePreviewSimulator:
             self.load_scene((self.scene_idx + 1) % len(self.SCENES))
             return
 
-        if low_power:
+        if low_power or menu_dimmed:
+            step_thresh = (2.5 if menu_dimmed else 1.8) if low_power else 1.8
             self._skip_acc += dt
-            if self._skip_acc < 2.0:
+            if self._skip_acc < step_thresh:
                 return
-            step_dt = min(2.6, self._skip_acc)
+            step_dt = min(3.0, self._skip_acc)
             self._skip_acc = 0.0
             self._dirty = True
         else:
@@ -576,7 +590,7 @@ class TitlePreviewSimulator:
         fast_preview = bool(low_power or menu_dimmed)
         self._render_tick = (self._render_tick + 1) % 1000000
         if use_cache:
-            if self._cached_surf is None or self._cached_vw != vw:
+            if self._cached_surf is None or self._cached_vw != vw or self._cached_dimmed != bool(menu_dimmed):
                 self._cached_surf = pygame.Surface((vw, SCREEN_HEIGHT))
                 if pygame.display.get_init() and pygame.display.get_surface() is not None:
                     try:
@@ -584,14 +598,12 @@ class TitlePreviewSimulator:
                     except Exception:
                         pass
                 self._cached_vw = vw
+                self._cached_dimmed = bool(menu_dimmed)
                 self._dirty = True
-            if low_power:
-                should_render = bool(self._dirty)
-            else:
-                should_render = bool(self._dirty or self.fade_alpha > 1.0 or (self._render_tick % 2 == 1))
+            should_render = bool(self._dirty)
             if not should_render:
                 screen.blit(self._cached_surf, (0, 0))
-                return
+                return bool(menu_dimmed)
             self._dirty = False
             draw_dst = self._cached_surf
         else:
@@ -602,7 +614,7 @@ class TitlePreviewSimulator:
         target = world_surf if use_buf else draw_dst
         light_srcs = None if fast_preview else (self.room.get_dynamic_light_sources([self.demo_player]) if hasattr(self.room, "get_dynamic_light_sources") else None)
 
-        self.room.draw(target, self.timer, light_sources=light_srcs)
+        self.room.draw(target, self.timer, light_sources=light_srcs, draw_dust=(not fast_preview))
         for p in self.room.pickups:
             p.draw(target, font=font, discount=False)
         for ped in self.room.pedestals:
@@ -658,7 +670,11 @@ class TitlePreviewSimulator:
             draw_dst.blit(self._fade_surf, (0, 0))
 
         if use_cache:
+            if menu_dimmed:
+                draw_dst.fill((126, 126, 126), special_flags=pygame.BLEND_MULT)
             screen.blit(self._cached_surf, (0, 0))
+            return bool(menu_dimmed)
+        return False
 
 
 class Game:
@@ -738,6 +754,25 @@ class Game:
         self.editor = RoomEditor()
         self.quest_manager = QuestManager()
         self.shared_seeds = _load_shared_seeds()
+        self._world_surf = pygame.Surface((BASE_WIDTH, SCREEN_HEIGHT))
+        if pygame.display.get_surface() is not None:
+            try:
+                self._world_surf = self._world_surf.convert()
+            except Exception:
+                pass
+        try:
+            prewarm_common_render_caches(view_w=get_view_width(), light_w=self.lighting.lw, light_h=self.lighting.lh)
+            low_pwr_init = bool(is_android() or is_phone_layout(self.touch.is_active()))
+            self.preview.draw(
+                self.screen,
+                self.lighting,
+                font=self.ui.font_tiny,
+                world_surf=self._world_surf,
+                low_power=low_pwr_init,
+                menu_dimmed=True,
+            )
+        except Exception:
+            pass
         self._render_loading(1.0, "loading_init")
 
         self.state = "MENU"
@@ -878,13 +913,6 @@ class Game:
         self.fade_alpha = 220.0
         self.time_acc = 0.0
         self.fps_val = 60.0
-
-        self._world_surf = pygame.Surface((BASE_WIDTH, SCREEN_HEIGHT))
-        if pygame.display.get_surface() is not None:
-            try:
-                self._world_surf = self._world_surf.convert()
-            except Exception:
-                pass
 
     def _sync_view_size(self, dw=0, dh=0):
         if dw <= 0 or dh <= 0:
@@ -1614,9 +1642,54 @@ class Game:
             self._push_lan_snapshot()
         play_sound("door")
 
+    def _prewarm_floor_assets(self):
+        try:
+            if self.current_room is not None and hasattr(self.current_room, "_bake_background"):
+                self.current_room._bake_background()
+            vw = get_view_width()
+            world_ox = get_world_offset_x()
+            if world_ox > 0 and self.current_room is not None and self.screen is not None:
+                draw_wide_backdrop(self.screen, vw, world_ox, self.current_room.theme, extra_pad=32)
+            prewarm_common_render_caches(
+                view_w=vw,
+                light_w=getattr(self.lighting, "lw", None),
+                light_h=getattr(self.lighting, "lh", None),
+            )
+            scratch = getattr(self, "_world_surf", None) or self.screen
+            if scratch is not None and self.current_room is not None:
+                self.current_room.draw(scratch, 0.0, draw_dust=True)
+                for rm in self.rooms.values():
+                    for obs in getattr(rm, "obstacles", ()):
+                        if getattr(obs, "alive", False) and hasattr(obs, "draw"):
+                            obs.draw(scratch, self.current_room.theme, 0.0)
+                    for e in getattr(rm, "enemies", ())[:4]:
+                        if getattr(e, "alive", True) and hasattr(e, "draw"):
+                            e.draw(scratch)
+                    for b in getattr(rm, "bosses", ())[:2]:
+                        if getattr(b, "alive", True) and hasattr(b, "draw"):
+                            b.draw(scratch)
+                for cp in (self.player, self.player2):
+                    if cp is not None and hasattr(cp, "draw"):
+                        cp.draw(scratch)
+                if self.lighting is not None and self.player is not None:
+                    self.lighting.render(
+                        scratch,
+                        self.player.x,
+                        self.player.y,
+                        self.current_room,
+                        time_acc=0.0,
+                        lantern_fuel=1.0,
+                        aim_dir=self.player.facing,
+                    )
+        except Exception:
+            pass
+
     def _generate_floor(self, level):
         self._render_loading(0.45, "loading_floor", f"{tr('floor_label')} {int(level)}")
-        clear_render_caches(include_text=False)
+        if getattr(self, "rooms", None):
+            for prev_rm in self.rooms.values():
+                if hasattr(prev_rm, "release_baked_bg"):
+                    prev_rm.release_baked_bg()
         self.floor_level = int(level)
         floor_seed = f"{self.active_seed}:F{self.floor_level}" if self.active_seed else None
         if floor_seed:
@@ -1641,6 +1714,8 @@ class Game:
         self._revive_fallen_coop_player(0.5)
         self.floor_took_damage = False
         self.room_took_damage = False
+        self._render_loading(0.76, "loading_floor", f"{tr('floor_label')} {int(level)}")
+        self._prewarm_floor_assets()
         self._render_loading(0.95, "loading_floor", f"{tr('floor_label')} {int(level)}")
         self.fade_alpha = 240.0
         if getattr(self, "lan_host", None) is not None and self.lan_host.running:
@@ -2277,8 +2352,7 @@ class Game:
     def _update_playing(self, dt):
         self.ui.update(dt)
         if self.current_room is None or self.player is None:
-            self.touch.reset()
-            self.state = "MENU"
+            self._return_to_menu()
             return
         if self.pending_pedestal_prompt is not None:
             ped = self.pending_pedestal_prompt.get("pedestal")
@@ -3571,7 +3645,7 @@ class Game:
         lang = GAME_SETTINGS.get("language", "ru")
         self.ui.sync_font_scale(is_phone_layout(self.touch.is_active()))
         low_pwr = bool(is_android() or is_phone_layout(self.touch.is_active()))
-        self.preview.draw(
+        dim_baked = self.preview.draw(
             self.screen,
             self.lighting,
             font=self.ui.font_tiny,
@@ -3581,7 +3655,8 @@ class Game:
         )
 
         if not self.hide_menu_ui:
-            self.screen.blit(self._menu_dim, (0, 0))
+            if not dim_baked:
+                self.screen.blit(self._menu_dim, (0, 0))
 
             # Daily Reward badge top-left
             d_rc = self._menu_daily_rect()
@@ -3808,12 +3883,24 @@ class Game:
             nxt = EFFECTS_CHOICES[(EFFECTS_CHOICES.index(cur) + step) % len(EFFECTS_CHOICES)] if cur in EFFECTS_CHOICES else "high"
             GAME_SETTINGS["effects_quality"] = nxt
             clear_render_caches(include_text=False)
+            if getattr(self, "preview", None) is not None:
+                self.preview.invalidate_cache()
+            try:
+                prewarm_common_render_caches(
+                    view_w=get_view_width(),
+                    light_w=getattr(self.lighting, "lw", None),
+                    light_h=getattr(self.lighting, "lh", None),
+                )
+            except Exception:
+                pass
             save_user_settings()
         elif row_idx == 6:
             cur = GAME_SETTINGS.get("resolution", "auto")
             nxt = RESOLUTION_CHOICES[(RESOLUTION_CHOICES.index(cur) + step) % len(RESOLUTION_CHOICES)] if cur in RESOLUTION_CHOICES else "auto"
             GAME_SETTINGS["resolution"] = nxt
             self._apply_display_mode(GAME_SETTINGS.get("fullscreen", False))
+            if getattr(self, "preview", None) is not None:
+                self.preview.invalidate_cache()
         elif row_idx == 7:
             cur = GAME_SETTINGS.get("wide_mode", "auto")
             nxt = WIDE_MODE_CHOICES[(WIDE_MODE_CHOICES.index(cur) + step) % len(WIDE_MODE_CHOICES)] if cur in WIDE_MODE_CHOICES else "auto"
@@ -3822,6 +3909,8 @@ class Game:
                 self._update_present_rect()
             else:
                 self._apply_display_mode(GAME_SETTINGS.get("fullscreen", False))
+            if getattr(self, "preview", None) is not None:
+                self.preview.invalidate_cache()
             save_user_settings()
         elif row_idx == 8:
             cur = GAME_SETTINGS.get("ui_scale", "auto")
@@ -3829,9 +3918,13 @@ class Game:
             GAME_SETTINGS["ui_scale"] = nxt
             self.touch._sync_layout()
             self.ui.sync_font_scale(is_phone_layout(self.touch.is_active()))
+            if getattr(self, "preview", None) is not None:
+                self.preview.invalidate_cache()
             save_user_settings()
         elif row_idx == 9:
             self._apply_display_mode(not GAME_SETTINGS.get("fullscreen", False))
+            if getattr(self, "preview", None) is not None:
+                self.preview.invalidate_cache()
         elif row_idx == 10:
             GAME_SETTINGS["console_enabled"] = not GAME_SETTINGS.get("console_enabled", False)
             if not GAME_SETTINGS["console_enabled"]:
@@ -5928,7 +6021,33 @@ class Game:
             self.prev_state = "PAUSED"
             self.state = "SETTINGS"
         else:
-            self.state = "MENU"
+            self._return_to_menu()
+
+    def _return_to_menu(self):
+        stop_computer_audio()
+        self.pending_pedestal_prompt = None
+        self.touch.reset()
+        self.seed_input_active = False
+        if getattr(self, "rooms", None):
+            for rm in self.rooms.values():
+                if hasattr(rm, "release_baked_bg"):
+                    rm.release_baked_bg()
+        if self.current_room is not None and hasattr(self.current_room, "release_baked_bg"):
+            self.current_room.release_baked_bg()
+        self.rooms = {}
+        self.current_room = None
+        self.player = None
+        self.player2 = None
+        self.tears.clear()
+        self.enemy_projectiles.clear()
+        self.bombs.clear()
+        self.particles.clear()
+        if getattr(self, "preview", None) is not None:
+            self.preview._skip_acc = 0.0
+            self.preview._dirty = True
+            if self.preview.room is not None and getattr(self.preview.room, "_baked_bg", None) is None:
+                self.preview.room._bake_background()
+        self.state = "MENU"
 
     def handle_events(self):
         self._ensure_display_synced()
@@ -6028,7 +6147,7 @@ class Game:
                     elif self.state == "TOUCH_EDIT":
                         self._exit_touch_edit()
                     elif self.state in ("GAME_OVER", "VICTORY", "CUTSCENE"):
-                        self.state = "MENU"
+                        self._return_to_menu()
                     elif self.state == "MENU":
                         save_user_settings()
                         return False
@@ -7132,7 +7251,7 @@ class Game:
                     if event.key == pygame.K_r:
                         self.start_new_run()
                     elif event.key == pygame.K_ESCAPE:
-                        self.state = "MENU"
+                        self._return_to_menu()
                 elif event.type == pygame.MOUSEMOTION:
                     mx_pos, my_pos = self._mouse_pos(event)
                     is_coop_end = bool(self.coop_enabled and self.player2 is not None)
@@ -7145,7 +7264,7 @@ class Game:
                     if btn_r.collidepoint(mx_pos, my_pos):
                         self.start_new_run()
                     elif btn_m.collidepoint(mx_pos, my_pos):
-                        self.state = "MENU"
+                        self._return_to_menu()
         return True
 
     def _sync_music(self):
@@ -7196,7 +7315,7 @@ class Game:
                     self.touch.reset()
                     self.state = "LAN_CLIENT"
             low_pwr = bool(is_android() or is_phone_layout(self.touch.is_active()))
-            self.preview.update(dt, low_power=low_pwr)
+            self.preview.update(dt, low_power=low_pwr, menu_dimmed=(not self.hide_menu_ui))
             self._draw_menu()
         elif self.state == "LAN_LOBBY":
             if self.lan_host.running:

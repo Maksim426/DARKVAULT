@@ -1235,8 +1235,8 @@ def pil_lanczos_blur(surf, target_w, target_h, blur_radius=0.0):
         cw = max(tw, cw // 2)
         ch = max(th, ch // 2)
         cur = pygame.transform.smoothscale(cur, (cw, ch))
-    if blur_radius >= 0.8 and tw > 4 and th > 4:
-        down = pygame.transform.smoothscale(cur, (max(2, int(tw * 0.55)), max(2, int(th * 0.55))))
+    if blur_radius >= 1.2 and tw > 4 and th > 4 and not is_android():
+        down = pygame.transform.smoothscale(cur, (max(2, int(tw * 0.60)), max(2, int(th * 0.60))))
         cur = pygame.transform.smoothscale(down, (tw, th))
     elif cur.get_size() != (tw, th):
         cur = pygame.transform.smoothscale(cur, (tw, th))
@@ -1464,7 +1464,7 @@ def get_glow_surf(radius, lum=235, max_alpha=90):
         return cached
     _prune_cache(_GLOW_CACHE, 256)
     size = ir * 2 + 4
-    gs = 96
+    gs = 64 if (not is_android() and ir > 28) else 40
     buf = bytearray(gs * gs * 4)
     half = gs * 0.5
     inv_r = 1.0 / half
@@ -1511,14 +1511,15 @@ def get_glow_surf(radius, lum=235, max_alpha=90):
 
 def get_radial_light_surf(radius, peak_lum=235):
     rr = max(12, int(round(radius)))
-    ir = rr if rr <= 24 else max(12, ((rr + 2) // 4) * 4)
-    il = int(clamp((int(peak_lum) // 8) * 8, 8, 255))
+    step_r = 8 if (is_android() or rr > 48) else 4
+    ir = rr if rr <= 24 else max(16, ((rr + step_r // 2) // step_r) * step_r)
+    il = int(clamp((int(peak_lum) // 16) * 16, 16, 255))
     key = (ir, il)
     cached = _RADIAL_LIGHT_CACHE.get(key)
     if cached is not None:
         return cached
     _prune_cache(_RADIAL_LIGHT_CACHE, 256)
-    gs = 128
+    gs = 56 if (is_android() or ir <= 44) else 84
     buf = bytearray(gs * gs * 4)
     half = gs * 0.5
     inv_r = 1.0 / half
@@ -1603,19 +1604,17 @@ def get_disc_sprite(radius, lum=230, outline_lum=20, hi_lum=252):
 
 def get_particle_surf(radius, lum, alpha):
     ir = max(1, int(round(radius)))
-    il = int(clamp((int(lum) // 8) * 8, 0, 255))
-    ia = int(clamp((int(alpha) // 16) * 16, 16, 255))
+    il = int(clamp((int(lum) // 16) * 16, 0, 255))
+    ia = int(clamp((int(alpha) // 32) * 32, 32, 255))
     key = (ir, il, ia)
     cached = _PARTICLE_CACHE.get(key)
     if cached is not None:
         return cached
     _prune_cache(_PARTICLE_CACHE, 512)
     size = ir * 2 + 4
-
-    def _draw(hi, hw, hh):
-        draw_aa_circle(hi, (il, il, il, ia), hw // 2, hh // 2, ir * 4)
-
-    surf = render_4x_smooth(size, size, _draw, blur_radius=0.6)
+    hi = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+    draw_aa_circle(hi, (il, il, il, ia), size, size, ir * 2)
+    surf = _finalize_alpha_surf(pygame.transform.smoothscale(hi, (size, size)))
     _PARTICLE_CACHE[key] = surf
     return surf
 
@@ -1649,7 +1648,7 @@ def get_vignette_surf(w=SCREEN_WIDTH, h=SCREEN_HEIGHT, strength=175):
     if cached is not None:
         return cached
     _prune_cache(_VIGNETTE_CACHE, 64)
-    bw, bh = 256, 144
+    bw, bh = (128, 72) if is_android() else (192, 108)
     buf = bytearray(bw * bh * 4)
     hx = bw * 0.5
     hy = bh * 0.5
@@ -1795,5 +1794,44 @@ def draw_monochrome_glow(surf, x, y, radius, lum=235, max_alpha=80):
         return
     gl = get_glow_surf(radius, lum, max_alpha)
     surf.blit(gl, (int(round(x - gl.get_width() * 0.5)), int(round(y - gl.get_height() * 0.5))))
+
+
+def prewarm_common_render_caches(view_w=None, light_w=None, light_h=None):
+    """Pre-populate frequently used radial light, shadow, particle, disc, and vignette caches."""
+    cfg = get_effects_config()
+    vw = max(BASE_WIDTH, int(view_w or get_view_width() or BASE_WIDTH))
+    r_scale = get_resolution_light_scale()
+    wide_scale = vw / float(SCREEN_WIDTH) if vw > SCREEN_WIDTH else 1.0
+    lw = int(light_w or clamp(round(cfg["light_w"] * wide_scale * r_scale), 192, vw))
+    lh = int(light_h or clamp(round(cfg["light_h"] * r_scale), 108, SCREEN_HEIGHT))
+    sx = lw / float(vw)
+
+    if cfg.get("vignette", True):
+        for v_str in (128, 144, 160, 176):
+            get_vignette_surf(lw, lh, v_str)
+
+    base_radii = (118.0, 130.0, 180.0, 198.0, 230.0, 260.0, 332.0, 344.0)
+    base_lums = (64, 96, 112, 144, 160, 192, 208)
+    for rad in base_radii:
+        lr = max(10, int(round(rad * sx)))
+        for lum in base_lums:
+            get_radial_light_surf(lr, lum)
+
+    for sw, sh in ((14, 6), (24, 10), (28, 12), (32, 14), (44, 18), (58, 22)):
+        for sa in (64, 96, 112):
+            get_shadow_surf(sw, sh, sa)
+
+    for pr in (1, 2, 3, 4):
+        for plum in (192, 224, 240):
+            for pa in (64, 96, 160, 224):
+                get_particle_surf(pr, plum, pa)
+
+    for dr in (4, 5, 6, 7):
+        get_disc_sprite(dr, 235, 20, 252)
+        get_disc_sprite(dr, 215, 18, 246)
+
+    if cfg.get("glow", True):
+        for gr in (10, 16, 24):
+            get_glow_surf(gr, 235, 80)
 
 

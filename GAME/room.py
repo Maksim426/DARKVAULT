@@ -2241,7 +2241,7 @@ class Room:
                 lights.append((float(p.x), float(p.y), rad, 1.15))
         return lights
 
-    def draw(self, screen, time_acc=0.0, light_sources=None):
+    def draw(self, screen, time_acc=0.0, light_sources=None, draw_dust=True):
         if self._baked_bg is None:
             self._bake_background()
         screen.blit(self._baked_bg, (0, 0))
@@ -2252,11 +2252,12 @@ class Room:
             t_spr = _get_flame_sprite("torch", step)
             screen.blit(t_spr, (tx - t_spr.get_width() // 2, ty - 1 - t_spr.get_height() // 2))
 
-        dust_mult = float(get_effects_config().get("dust_mult", 1.0))
-        max_dust = max(0, int(round(len(self.dust_motes) * dust_mult)))
-        for dm in self.dust_motes[:max_dust]:
-            p_surf = get_particle_surf(dm["r"], dm["lum"], dm["alpha"])
-            screen.blit(p_surf, (int(round(dm["x"] - p_surf.get_width() * 0.5)), int(round(dm["y"] - p_surf.get_height() * 0.5))))
+        if draw_dust:
+            dust_mult = float(get_effects_config().get("dust_mult", 1.0))
+            max_dust = max(0, int(round(len(self.dust_motes) * dust_mult)))
+            for dm in self.dust_motes[:max_dust]:
+                p_surf = get_particle_surf(dm["r"], dm["lum"], dm["alpha"])
+                screen.blit(p_surf, (int(round(dm["x"] - p_surf.get_width() * 0.5)), int(round(dm["y"] - p_surf.get_height() * 0.5))))
 
         if self.dice_floor is not None:
             self.dice_floor.draw(screen)
@@ -2363,8 +2364,8 @@ def draw_wide_backdrop(screen, view_w, world_ox, theme=None, extra_pad=28):
         pygame.draw.line(s, (min(88, wall_trim[0]), min(88, wall_trim[0]), min(88, wall_trim[0])), (pil_x, 0), (pil_x, SCREEN_HEIGHT), 1)
         pygame.draw.line(s, (min(88, wall_trim[0]), min(88, wall_trim[0]), min(88, wall_trim[0])), (pil_x + 7, 0), (pil_x + 7, SCREEN_HEIGHT), 1)
 
-        # Soft vignette gradient toward the outer screen edges (never hides brick detail completely)
-        fade = pygame.Surface((max(1, w_px), SCREEN_HEIGHT), pygame.SRCALPHA)
+        # Soft vignette gradient toward the outer screen edges via 1px strip scaled vertically
+        strip = pygame.Surface((max(1, w_px), 1), pygame.SRCALPHA)
         visible_w = max(1, w_px - pad)
         for x in range(w_px):
             if is_right:
@@ -2373,10 +2374,13 @@ def draw_wide_backdrop(screen, view_w, world_ox, theme=None, extra_pad=28):
                 dist_edge = max(0, x)
             outer_t = 1.0 - min(1.0, dist_edge / float(visible_w))
             a = int(clamp(16 + (outer_t ** 1.4) * 124, 0, 155))
-            pygame.draw.line(fade, (bg[0], bg[1], bg[2], a), (x, 0), (x, SCREEN_HEIGHT))
-        seam_x = pad if is_right else max(0, w_px - 1 - pad)
-        pygame.draw.line(fade, (wall_top[0], wall_top[1], wall_top[2], 96), (seam_x, 0), (seam_x, SCREEN_HEIGHT), 2)
+            strip.set_at((x, 0), (bg[0], bg[1], bg[2], a))
+        fade = pygame.transform.scale(strip, (max(1, w_px), SCREEN_HEIGHT))
         s.blit(fade, (0, 0))
+        seam_x = pad if is_right else max(0, w_px - 1 - pad)
+        seam_s = pygame.Surface((2, SCREEN_HEIGHT), pygame.SRCALPHA)
+        seam_s.fill((wall_top[0], wall_top[1], wall_top[2], 96))
+        s.blit(seam_s, (seam_x, 0))
         return _finalize_surf(s)
 
     pair = (_build_wing(wing_w, False), _build_wing(right_w, True))

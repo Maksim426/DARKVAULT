@@ -86,24 +86,29 @@ class SoundBank:
         default_comp = list(range(len(COMPUTER_TRACKS)))
         idx_m = 0
         idx_c = 0
+        # Defer heavy background synthesis briefly so boot loading and first menu frames stay responsive.
+        self._prewarm_event.wait(timeout=0.35)
+        self._prewarm_event.clear()
         while True:
             task_kind = None
             task_val = None
+            is_priority = False
+            audio_on = bool(GAME_SETTINGS.get("sound_enabled", True)) and bool(GAME_SETTINGS.get("music_enabled", True))
             with self._lock:
                 while self._priority_computer:
                     cand = self._priority_computer.pop(0)
                     if cand not in self._computer_pcm and cand not in self._computer_tracks:
-                        task_kind, task_val = "comp", cand
+                        task_kind, task_val, is_priority = "comp", cand, True
                         self._pending_computer.add(cand)
                         break
                 if task_kind is None:
                     while self._priority_music:
                         cand = self._priority_music.pop(0)
                         if cand not in self._music_pcm and cand not in self._music_tracks:
-                            task_kind, task_val = "music", cand
+                            task_kind, task_val, is_priority = "music", cand, True
                             self._pending_music.add(cand)
                             break
-                if task_kind is None:
+                if task_kind is None and audio_on:
                     while idx_m < len(default_music):
                         cand = default_music[idx_m]
                         idx_m += 1
@@ -111,7 +116,7 @@ class SoundBank:
                             task_kind, task_val = "music", cand
                             self._pending_music.add(cand)
                             break
-                if task_kind is None:
+                if task_kind is None and audio_on:
                     while idx_c < len(default_comp):
                         cand = default_comp[idx_c]
                         idx_c += 1
@@ -120,8 +125,8 @@ class SoundBank:
                             self._pending_computer.add(cand)
                             break
             if task_kind is None:
-                # Wait briefly for any ad-hoc future priority requests, exit cleanly once all built
-                self._prewarm_event.wait(timeout=0.5)
+                # Wait cleanly until new priority request or audio re-enabled; exit once all baked.
+                self._prewarm_event.wait(timeout=0.75)
                 self._prewarm_event.clear()
                 with self._lock:
                     all_m = all((m in self._music_pcm or m in self._music_tracks) for m in default_music)
@@ -129,17 +134,20 @@ class SoundBank:
                     if all_m and all_c and not self._priority_computer and not self._priority_music:
                         return
                 continue
+            ys = 0.001 if is_priority else 0.004
             try:
                 if task_kind == "music":
-                    pcm = self._render_music_pcm(task_val)
+                    pcm = self._render_music_pcm(task_val, yield_sleep=ys)
                     with self._lock:
                         self._music_pcm[task_val] = pcm
                         self._pending_music.discard(task_val)
                 else:
-                    pcm_or_path = self._render_computer_pcm(task_val)
+                    pcm_or_path = self._render_computer_pcm(task_val, yield_sleep=ys)
                     with self._lock:
                         self._computer_pcm[task_val] = pcm_or_path
                         self._pending_computer.discard(task_val)
+                if not is_priority:
+                    time.sleep(0.08)
             except Exception:
                 with self._lock:
                     if task_kind == "music":
@@ -257,7 +265,7 @@ class SoundBank:
             buf.append(max(-32767, min(32767, int(out * 32767.0))))
         return self._samples_to_sound(buf)
 
-    def _render_music_pcm(self, mode):
+    def _render_music_pcm(self, mode, yield_sleep=0.0):
         sr = self._sample_rate
         two_pi = 2.0 * math.pi
         inv_two_pi = 1.0 / two_pi
@@ -306,6 +314,8 @@ class SoundBank:
         arp_pow = 1.7 if mode != "menu" else 2.1
 
         for i in range(n):
+            if yield_sleep > 0.0 and (i & 4095) == 4095:
+                time.sleep(yield_sleep)
             s_idx = i // step_n
             if s_idx >= steps:
                 s_idx = steps - 1
@@ -383,7 +393,7 @@ class SoundBank:
                 self._prewarm_event.set()
         return None
 
-    def _render_computer_pcm(self, track_idx):
+    def _render_computer_pcm(self, track_idx, yield_sleep=0.0):
         idx = int(track_idx) % len(COMPUTER_TRACKS)
         meta = COMPUTER_TRACKS[idx]
         audio_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio")
@@ -480,6 +490,8 @@ class SoundBank:
         len_lead = len(lead_seq)
 
         for i in range(n):
+            if yield_sleep > 0.0 and (i & 4095) == 4095:
+                time.sleep(yield_sleep)
             s_idx = i // step_n
             if s_idx >= steps:
                 s_idx = steps - 1

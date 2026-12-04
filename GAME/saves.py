@@ -30,8 +30,9 @@ from settings import (
     PLAYABLE_LEFT,
     PLAYABLE_RIGHT,
     PLAYABLE_TOP,
-    clear_render_caches,
     get_user_data_dir,
+    get_view_width,
+    prewarm_common_render_caches,
 )
 
 SAVE_SLOTS_COUNT = 3
@@ -1023,7 +1024,10 @@ def load_run_from_slot(slot_idx, game):
             return False, "corrupt"
 
         run = payload["run"]
-        clear_render_caches(include_text=False)
+        if getattr(game, "rooms", None):
+            for prev_rm in game.rooms.values():
+                if hasattr(prev_rm, "release_baked_bg"):
+                    prev_rm.release_baked_bg()
         if hasattr(game, "touch") and game.touch is not None:
             game.touch.reset()
 
@@ -1087,6 +1091,17 @@ def load_run_from_slot(slot_idx, game):
         game.enemy_projectiles.clear()
         game.bombs.clear()
         game.particles.clear()
+        if game.current_room is not None and hasattr(game.current_room, "_bake_background"):
+            game.current_room._bake_background()
+        try:
+            lighting = getattr(game, "lighting", None)
+            prewarm_common_render_caches(
+                view_w=get_view_width(),
+                light_w=getattr(lighting, "lw", None),
+                light_h=getattr(lighting, "lh", None),
+            )
+        except Exception:
+            pass
         game.editor.active = False
         game.console.open = False
         game.fade_alpha = 200.0
