@@ -278,7 +278,8 @@ class TestGamePerfAndItchWorkflow(unittest.TestCase):
             wf = fh.read()
         self.assertNotIn("\t", wf)
         self.assertNotIn("MheRIQC1YyHkVuX7kuyjDdyrTFvWv79T4ooEBEn4", wf)
-        self.assertIn("${{ secrets.BUTLER_API_KEY }}", wf)
+        self.assertIn("secrets.BUTLER_API_KEY", wf)
+        self.assertIn("maksim426/darkvault-game:windows", wf)
         for chan in (
             "maksim426/darkvault-game:windows",
             "maksim426/darkvault-game:linux",

@@ -278,15 +278,21 @@ jobs:
 
       - name: Push Builds to itch.io (Butler)
         env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY || secrets.ITCH_API_KEY || secrets.ITCHIO_API_KEY || secrets.ITCH_KEY || vars.BUTLER_API_KEY || vars.ITCH_API_KEY }}
         run: |
           if [ -z "$BUTLER_API_KEY" ]; then
-            echo "Skipping itch.io push: BUTLER_API_KEY secret is not configured."
-            exit 0
+            echo "::error::BUTLER_API_KEY is empty. Add it under Settings -> Secrets and variables -> Actions -> Repository secrets (name: BUTLER_API_KEY)."
+            {
+              echo ""
+              echo "### itch.io (Butler)"
+              echo "Публикация на itch.io не выполнена: секрет \`BUTLER_API_KEY\` пуст или добавлен не в \`Settings -> Secrets and variables -> Actions -> Repository secrets\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
           mkdir -p /tmp/butler_dl
           curl -fsSL --retry 3 -o /tmp/butler.zip "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default"
+          unzip -tq /tmp/butler.zip
           unzip -q -o /tmp/butler.zip -d /tmp/butler_dl
           chmod +x /tmp/butler_dl/butler
           /tmp/butler_dl/butler -V
@@ -303,4 +309,11 @@ jobs:
           /tmp/butler_dl/butler push release_files/out/DarkVault-Linux.tar.gz "maksim426/darkvault-game:linux-tar-gz" --userversion "$ITCH_VERSION"
           /tmp/butler_dl/butler push release_files/out/DarkVault.apk "maksim426/darkvault-game:android" --userversion "$ITCH_VERSION"
           rm -rf /tmp/butler_dl /tmp/butler.zip
+
+          {
+            echo ""
+            echo "### itch.io (Butler)"
+            echo "Опубликовано в \`maksim426/darkvault-game\` (версия \`${ITCH_VERSION}\`): \`windows\`, \`linux\`, \`linux-deb\`, \`linux-tar-gz\`, \`android\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
 
