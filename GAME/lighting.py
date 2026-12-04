@@ -147,8 +147,8 @@ class LightingSystem:
         spw, sph = self._desired_shadow_size(cfg)
         self.shadow_px_w = spw
         self.shadow_px_h = sph
-        self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h), pygame.SRCALPHA)
-        self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh), pygame.SRCALPHA)
+        self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h))
+        self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh))
         self._scaled_light = pygame.Surface((self.width, self.height))
         self._display_converted = False
         self._last_buf_sig = None
@@ -188,13 +188,13 @@ class LightingSystem:
             self.sx = self.lw / float(self.width)
             self.sy = self.lh / float(self.height)
             self.light_buf = pygame.Surface((self.lw, self.lh))
-            self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh), pygame.SRCALPHA)
+            self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh))
             self._display_converted = False
             self._silhouette_cache.clear()
         if spw != self.shadow_px_w or sph != self.shadow_px_h:
             self.shadow_px_w = spw
             self.shadow_px_h = sph
-            self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h), pygame.SRCALPHA)
+            self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h))
             self._display_converted = False
             self._silhouette_cache.clear()
         return cfg
@@ -585,23 +585,27 @@ class LightingSystem:
         if not pen_batch:
             return
 
-        self.shadow_buf.fill((0, 0, 0, 0))
+        self.shadow_buf.fill((255, 255, 255))
         for alpha, poly in tail_batch:
-            pygame.draw.polygon(self.shadow_buf, (0, 0, 0, alpha), poly)
+            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in pen_batch:
-            pygame.draw.polygon(self.shadow_buf, (0, 0, 0, alpha), poly)
+            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in mid_batch:
-            pygame.draw.polygon(self.shadow_buf, (0, 0, 0, alpha), poly)
+            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in umb_batch:
-            pygame.draw.polygon(self.shadow_buf, (0, 0, 0, alpha), poly)
+            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
 
         scale_fn = pygame.transform.smoothscale if self._is_ultra_pc() else pygame.transform.scale
         if self._shadow_scaled_buf.get_size() == (self.lw, self.lh) and self._shadow_scaled_buf.get_bitsize() == self.shadow_buf.get_bitsize():
             scale_fn(self.shadow_buf, (self.lw, self.lh), self._shadow_scaled_buf)
-            self.light_buf.blit(self._shadow_scaled_buf, (0, 0))
+            self.light_buf.blit(self._shadow_scaled_buf, (0, 0), special_flags=pygame.BLEND_MULT)
         else:
             scaled_sh = scale_fn(self.shadow_buf, (self.lw, self.lh))
-            self.light_buf.blit(scaled_sh, (0, 0))
+            self.light_buf.blit(scaled_sh, (0, 0), special_flags=pygame.BLEND_MULT)
 
     def render(
         self,
