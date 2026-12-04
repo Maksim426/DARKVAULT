@@ -22,17 +22,25 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Verify Cloudflare credentials
+      - name: Check Cloudflare credentials
+        id: cf_check
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in Repository secrets."
-            exit 1
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CLOUDFLARE_API_TOKEN или CLOUDFLARE_ACCOUNT_ID не заданы в Repository secrets — деплой workers/tg пропущен."
+            {
+              echo "### Deploy Telegram Worker"
+              echo "Деплой пропущен: добавьте \`CLOUDFLARE_API_TOKEN\` и \`CLOUDFLARE_ACCOUNT_ID\` в \`Settings -> Secrets and variables -> Actions -> Repository secrets\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Deploy workers/tg via Wrangler
+        if: steps.cf_check.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -41,6 +49,7 @@ jobs:
           command: deploy
 
       - name: Sync Telegram Worker secrets
+        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/tg
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -63,6 +72,7 @@ jobs:
           put_secret "GEMINI_API_KEY" "$GEMINI_API_KEY"
 
       - name: Register Telegram Webhook URL
+        if: steps.cf_check.outputs.ready == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
           TELEGRAM_WEBHOOK_URL: ${{ vars.TELEGRAM_WEBHOOK_URL || 'https://darkvaultassistantbot.maksimpoliebko100.workers.dev/' }}
@@ -100,17 +110,25 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Verify Cloudflare credentials
+      - name: Check Cloudflare credentials
+        id: cf_check
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in Repository secrets."
-            exit 1
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CLOUDFLARE_API_TOKEN или CLOUDFLARE_ACCOUNT_ID не заданы в Repository secrets — деплой workers/vk пропущен."
+            {
+              echo "### Deploy VK Worker"
+              echo "Деплой пропущен: добавьте \`CLOUDFLARE_API_TOKEN\` и \`CLOUDFLARE_ACCOUNT_ID\` в \`Settings -> Secrets and variables -> Actions -> Repository secrets\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Deploy workers/vk via Wrangler
+        if: steps.cf_check.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -119,6 +137,7 @@ jobs:
           command: deploy
 
       - name: Sync VK Worker secrets
+        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/vk
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
