@@ -103,8 +103,16 @@ class DungeonGenerator:
                     q.append(nb)
         return dist
 
-    def generate_floor(self, boss_override=None):
+    def generate_floor(self, boss_override=None, progress_cb=None):
+        def _emit(frac, stage_key="loading_floor", detail=""):
+            if progress_cb is not None:
+                try:
+                    progress_cb(frac, stage_key, detail)
+                except Exception:
+                    pass
+
         if self.game_mode == "endless_abyss":
+            _emit(0.35, "loading_rooms")
             arena = Room(
                 (0, 0),
                 room_type="normal",
@@ -116,9 +124,11 @@ class DungeonGenerator:
             )
             arena.visited = True
             arena.cleared = False
+            _emit(1.0, "loading_rooms")
             return {(0, 0): arena}
 
         if self.game_mode == "boss_rush":
+            _emit(0.25, "loading_rooms")
             start_rm = Room(
                 (0, 0),
                 room_type="start",
@@ -128,6 +138,7 @@ class DungeonGenerator:
                 floor_modifier=self.floor_modifier,
                 seed=self.rng.randrange(1, 2**31 - 1),
             )
+            _emit(0.60, "loading_rooms")
             boss_rm = Room(
                 (0, -1),
                 room_type="boss",
@@ -146,8 +157,10 @@ class DungeonGenerator:
             boss_rm.cleared = False
             start_rm.visited = True
             start_rm.cleared = True
+            _emit(1.0, "loading_rooms")
             return {(0, 0): start_rm, (0, -1): boss_rm}
 
+        _emit(0.08, "loading_layout")
         if self.game_mode == "free_roam":
             target_rooms = 22 + min(12, self.floor_level * 2) + self.rng.randint(-1, 3)
         else:
@@ -257,9 +270,12 @@ class DungeonGenerator:
             coords.add(secret_coord)
             room_types[secret_coord] = "secret"
 
+        _emit(0.22, "loading_rooms")
         layout_keys = list(LAYOUT_TEMPLATES.keys()) + ["procedural"] * 6
         rooms = {}
-        for c in coords:
+        coord_list = list(coords)
+        total_rooms = max(1, len(coord_list))
+        for idx, c in enumerate(coord_list):
             rt = room_types.get(c, "normal")
             lk = "empty" if rt != "normal" else self.rng.choice(layout_keys)
             rooms[c] = Room(
@@ -271,6 +287,8 @@ class DungeonGenerator:
                 floor_modifier=self.floor_modifier,
                 seed=self.rng.randrange(1, 2**31 - 1),
             )
+            if (idx + 1) % 4 == 0 or idx + 1 == total_rooms:
+                _emit(0.22 + 0.56 * ((idx + 1) / float(total_rooms)), "loading_rooms")
 
         non_secret_deg = {}
         for c in rooms:
@@ -333,6 +351,7 @@ class DungeonGenerator:
 
         rooms[(0, 0)].visited = True
         enforce_floor_artifact_cap(rooms, self.rng, MAX_ARTIFACTS_PER_FLOOR)
+        _emit(1.0, "loading_rooms")
         return rooms
 
 

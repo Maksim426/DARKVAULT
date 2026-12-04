@@ -2466,8 +2466,12 @@ class ModBrowserScreen:
 
         # Contacts & Developer Support Modal
         if self.contacts_modal_open and "contacts_panel" in rc_map:
-            dim = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-            dim.fill((4, 4, 4, 185))
+            scr_sz = screen.get_size()
+            dim = getattr(self, "_contacts_dim", None)
+            if dim is None or dim.get_size() != scr_sz:
+                dim = pygame.Surface(scr_sz, pygame.SRCALPHA)
+                dim.fill((4, 4, 4, 185))
+                self._contacts_dim = dim
             screen.blit(dim, (0, 0))
 
             cp = rc_map["contacts_panel"]

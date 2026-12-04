@@ -8,7 +8,7 @@ source.dir = GAME
 source.include_exts = py,png,jpg,txt,json,ttf
 source.exclude_dirs = __pycache__,.build_venv,.build_venv_win,.build_venv_linux,.build_venv_android,.pyinstaller_build,.pyinstaller_spec
 
-version = 1.0.0
+version = 1.2.0
 
 requirements = python3,pygame
 

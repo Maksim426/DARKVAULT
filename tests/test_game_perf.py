@@ -86,6 +86,19 @@ def _install_pygame_stub():
         def inflate(self, dw, dh):
             return Rect(self.x - dw // 2, self.y - dh // 2, self.w + dw, self.h + dh)
 
+        def collidepoint(self, px, py=None):
+            if py is None:
+                px, py = px
+            return self.x <= px < self.x + self.w and self.y <= py < self.y + self.h
+
+        def colliderect(self, other):
+            return (
+                self.x < other.x + other.w
+                and self.x + self.w > other.x
+                and self.y < other.y + other.h
+                and self.y + self.h > other.y
+            )
+
     class Surface:
         def __init__(self, size, flags=0):
             self._w = max(1, int(size[0]))
@@ -288,6 +301,111 @@ class TestGamePerfAndItchWorkflow(unittest.TestCase):
             "maksim426/darkvault-game:android",
         ):
             self.assertIn(chan, wf)
+
+    def test_alpha_1_2_version_and_localization(self):
+        import i18n
+
+        self.assertEqual(self.settings.GAME_VERSION, "Alpha 1.2")
+        self.assertIn("Alpha 1.2", self.settings.TITLE)
+        self.assertEqual(i18n.TEXTS["ru"]["alpha_badge"], "АЛЬФА 1.2")
+        self.assertEqual(i18n.TEXTS["en"]["alpha_badge"], "ALPHA 1.2")
+        for key in ("loading_prepare", "loading_layout", "loading_rooms", "loading_optimize"):
+            self.assertIn(key, i18n.TEXTS["ru"])
+            self.assertIn(key, i18n.TEXTS["en"])
+
+        spec_path = os.path.join(ROOT_DIR, "buildozer.spec")
+        with open(spec_path, "r", encoding="utf-8") as fh:
+            spec_txt = fh.read()
+        self.assertIn("version = 1.2.0", spec_txt)
+
+    def test_resolve_display_metrics_resolution_binding(self):
+        # Auto windowed on 1920x1080 preserves 16:9 within desktop bounds
+        m_auto = self.settings.resolve_display_metrics((1920, 1080), None, "auto", fullscreen=False, android=False)
+        self.assertEqual(m_auto["mode_size"], (1280, 720))
+        self.assertEqual(m_auto["view_width"], 1280)
+
+        # Clamping on small 1366x768 monitor preserves 16:9 aspect ratio inside usable area
+        m_small = self.settings.resolve_display_metrics((1366, 768), (1920, 1080), "auto", fullscreen=False, android=False)
+        mw, mh = m_small["mode_size"]
+        self.assertLessEqual(mw, 1334)
+        self.assertLessEqual(mh, 704)
+        self.assertAlmostEqual(mw / float(mh), 16.0 / 9.0, delta=0.02)
+        self.assertEqual(m_small["view_width"], 1280)
+
+        # Fullscreen uses native (0, 0) instead of modesetting, while binding view_width to explicit resolution
+        m_fs_169 = self.settings.resolve_display_metrics((2560, 1080), (1280, 720), "auto", fullscreen=True, android=False)
+        self.assertEqual(m_fs_169["mode_size"], (0, 0))
+        self.assertEqual(m_fs_169["view_width"], 1280)
+        self.assertEqual(
+            self.settings.compute_wide_view_width(2560, 1080, resolution_choice=(1280, 720), wide_mode="auto"),
+            1280,
+        )
+
+        # Fullscreen auto on 21:9 adapts widescreen view_width
+        m_fs_wide = self.settings.resolve_display_metrics((2560, 1080), None, "auto", fullscreen=True, android=False)
+        self.assertEqual(m_fs_wide["mode_size"], (0, 0))
+        self.assertGreater(m_fs_wide["view_width"], 1280)
+
+        # Wide mode override forces widescreen ratio
+        m_20_9 = self.settings.resolve_display_metrics((1920, 1080), (1920, 1080), "20:9", fullscreen=False, android=False)
+        self.assertEqual(m_20_9["view_width"], 1600)
+
+    def test_dungeon_generator_reports_loading_progress(self):
+        from dungeon import DungeonGenerator
+
+        events = []
+        gen = DungeonGenerator(floor_level=1, seed="DV-TEST-12", game_mode="classic")
+        rooms = gen.generate_floor(progress_cb=lambda frac, stage, detail="": events.append((frac, stage, detail)))
+        self.assertGreater(len(rooms), 3)
+        self.assertGreater(len(events), 2)
+        fracs = [e[0] for e in events]
+        self.assertEqual(fracs, sorted(fracs))
+        self.assertGreaterEqual(fracs[-1], 0.99)
+
+    def test_pre_level_loading_screen_and_display_ast(self):
+        with open(os.path.join(GAME_DIR, "main.py"), "r", encoding="utf-8") as fh:
+            main_src = fh.read()
+        tree = ast.parse(main_src)
+        game_cls = next(
+            (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == "Game"),
+            None,
+        )
+        self.assertIsNotNone(game_cls)
+
+        def _find_method(name):
+            for node in game_cls.body:
+                if isinstance(node, ast.FunctionDef) and node.name == name:
+                    return node
+            return None
+
+        init_fn = _find_method("__init__")
+        self.assertIsNotNone(init_fn)
+        init_src = ast.get_source_segment(main_src, init_fn)
+        self.assertIn("LightingSystem(BASE_WIDTH, SCREEN_HEIGHT)", init_src)
+        self.assertIn("self._scaled_mode = False", init_src)
+
+        pres_fn = _find_method("_present_frame")
+        self.assertIsNotNone(pres_fn)
+        self.assertNotIn("_present_scale_buf", ast.get_source_segment(main_src, pres_fn))
+
+        gen_fn = _find_method("_generate_floor")
+        gen_src = ast.get_source_segment(main_src, gen_fn)
+        self.assertIn('"loading_prepare"', gen_src)
+        self.assertLess(gen_src.index('"loading_prepare"'), gen_src.index("DungeonGenerator("))
+        self.assertIn("self._prewarm_floor_assets", gen_src)
+        self.assertIn("self._drain_clock()", gen_src)
+
+    def test_boss_scaled_sprite_cache_quantization(self):
+        import bosses
+
+        bosses._BOSS_SCALED_CACHE.clear()
+        pg = sys.modules["pygame"]
+        surf = pg.Surface((320, 240))
+        bosses.draw_boss_visual(surf, "monstro", 160, 120, 28, style=0, lum=210, scale_x=1.14, scale_y=0.88)
+        self.assertGreater(len(bosses._BOSS_SCALED_CACHE), 0)
+        count_after_first = len(bosses._BOSS_SCALED_CACHE)
+        bosses.draw_boss_visual(surf, "monstro", 160, 120, 28, style=0, lum=212, scale_x=1.142, scale_y=0.882)
+        self.assertEqual(len(bosses._BOSS_SCALED_CACHE), count_after_first)
 
 
 if __name__ == "__main__":

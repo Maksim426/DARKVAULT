@@ -259,6 +259,7 @@ _GRAVITY_PULL_KEYS = {
 }
 
 _BOSS_BASE_CACHE = {}
+_BOSS_SCALED_CACHE = {}
 _PEEP_EYE_CACHE = {}
 
 
@@ -758,12 +759,18 @@ def draw_boss_visual(
     sx_f = clamp(float(scale_x), 0.72, 1.34)
     sy_f = clamp(float(scale_y), 0.72, 1.34)
     if abs(sx_f - 1.0) > 0.03 or abs(sy_f - 1.0) > 0.03:
-        nw = max(12, int(round(base.get_width() * sx_f)))
-        nh = max(12, int(round(base.get_height() * sy_f)))
-        try:
-            base = pygame.transform.smoothscale(base, (nw, nh))
-        except Exception:
-            base = pygame.transform.scale(base, (nw, nh))
+        nw = max(12, int(round(base.get_width() * sx_f * 0.5) * 2))
+        nh = max(12, int(round(base.get_height() * sy_f * 0.5) * 2))
+        sc_key = (boss_key, r, style, int(lum // 8) * 8, bool(flash), nw, nh)
+        sc_spr = _BOSS_SCALED_CACHE.get(sc_key)
+        if sc_spr is None:
+            _prune_cache(_BOSS_SCALED_CACHE, 256)
+            try:
+                sc_spr = pygame.transform.smoothscale(base, (nw, nh))
+            except Exception:
+                sc_spr = pygame.transform.scale(base, (nw, nh))
+            _BOSS_SCALED_CACHE[sc_key] = sc_spr
+        base = sc_spr
     screen.blit(base, (int(round(draw_x - base.get_width() * 0.5)), int(round(dy - base.get_height() * 0.5))))
 
     # Dynamic animated facial expression & pre-movement telegraph face

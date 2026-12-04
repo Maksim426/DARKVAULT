@@ -151,6 +151,9 @@ class LightingSystem:
         self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh), pygame.SRCALPHA)
         self._scaled_light = pygame.Surface((self.width, self.height))
         self._display_converted = False
+        self._last_buf_sig = None
+        self._last_cfg = cfg
+        self._silhouette_cache = {}
         self._ensure_display_formats()
 
     def _is_ultra_pc(self):
@@ -162,7 +165,18 @@ class LightingSystem:
         return max(160, self.width // 4), max(90, self.height // 4)
 
     def _sync_quality_buffers(self):
+        sig = (
+            _settings.GAME_SETTINGS.get("effects_quality", "high"),
+            _settings.GAME_SETTINGS.get("resolution", "auto"),
+            _settings.is_android(),
+            self.width,
+            self.height,
+        )
+        if sig == self._last_buf_sig and self._last_cfg is not None:
+            return self._last_cfg
+        self._last_buf_sig = sig
         cfg = _settings.get_effects_config()
+        self._last_cfg = cfg
         r_scale = _settings.get_resolution_light_scale() if hasattr(_settings, "get_resolution_light_scale") else 1.0
         wide_scale = self.width / float(SCREEN_WIDTH) if self.width > SCREEN_WIDTH else 1.0
         nw = int(clamp(round(cfg["light_w"] * wide_scale * r_scale), 192, self.width))
@@ -176,11 +190,13 @@ class LightingSystem:
             self.light_buf = pygame.Surface((self.lw, self.lh))
             self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh), pygame.SRCALPHA)
             self._display_converted = False
+            self._silhouette_cache.clear()
         if spw != self.shadow_px_w or sph != self.shadow_px_h:
             self.shadow_px_w = spw
             self.shadow_px_h = sph
             self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h), pygame.SRCALPHA)
             self._display_converted = False
+            self._silhouette_cache.clear()
         return cfg
 
     def resize(self, width, height):
@@ -198,19 +214,23 @@ class LightingSystem:
         self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h), pygame.SRCALPHA)
         self._scaled_light = pygame.Surface((self.width, self.height))
         self._display_converted = False
+        self._last_buf_sig = None
+        self._silhouette_cache.clear()
 
     def reset_display_formats(self):
         self._display_converted = False
+        self._last_buf_sig = None
 
-    def _ensure_display_formats(self):
+    def _ensure_display_formats(self, target_surf=None):
         if self._display_converted:
             return
         try:
-            if pygame.display.get_init() and pygame.display.get_surface() is not None:
-                self.light_buf = self.light_buf.convert()
-                self.shadow_buf = self.shadow_buf.convert_alpha()
-                self._shadow_scaled_buf = self._shadow_scaled_buf.convert_alpha()
-                self._scaled_light = self._scaled_light.convert()
+            ref = target_surf if target_surf is not None else (pygame.display.get_surface() if pygame.display.get_init() else None)
+            if ref is not None:
+                self.light_buf = self.light_buf.convert(ref)
+                self.shadow_buf = self.shadow_buf.convert_alpha(ref)
+                self._shadow_scaled_buf = self._shadow_scaled_buf.convert_alpha(ref)
+                self._scaled_light = self._scaled_light.convert(ref)
                 self._display_converted = True
         except Exception:
             self._display_converted = False
@@ -247,13 +267,19 @@ class LightingSystem:
         ]
 
     def _get_obstacle_silhouette(self, obs, sx, sy):
-        """Return convex silhouette matching the actual drawn sprite contour (not the square collision rect)."""
+        """Return convex silhouette matching the actual drawn sprite contour (cached per obstacle rect)."""
         r = obs.rect
+        kind = getattr(obs, "kind", "rock")
+        ckey = (id(obs), kind, r.x, r.y, r.w, r.h, round(sx, 4), round(sy, 4))
+        cached = self._silhouette_cache.get(ckey)
+        if cached is not None:
+            return cached
+        if len(self._silhouette_cache) > 512:
+            self._silhouette_cache.clear()
         cx = r.centerx * sx
         cy = r.centery * sy
         ux = max(3.5, (r.width * 0.5) * sx)
         uy = max(3.5, (r.height * 0.5) * sy)
-        kind = getattr(obs, "kind", "rock")
 
         if kind in ("rock", "tinted_rock"):
             raw = [
@@ -266,9 +292,8 @@ class LightingSystem:
                 (-12.0 / 96.0, 68.0 / 96.0),
             ]
             pts = [(cx + px * ux, cy + py * uy) for px, py in raw]
-            return self._chaikin_smooth(pts, iterations=1)
-
-        if kind == "poop":
+            res = self._chaikin_smooth(pts, iterations=1)
+        elif kind == "poop":
             raw = [
                 (-0.24, -0.52),
                 (0.24, -0.52),
@@ -280,22 +305,19 @@ class LightingSystem:
                 (-0.66, 0.28),
                 (-0.52, -0.10),
             ]
-            return [(cx + px * ux, cy + py * uy) for px, py in raw]
-
-        if kind == "urn":
-            return self._ellipse_silhouette(cx, cy + uy * 0.08, ux * 0.50, uy * 0.58, steps=12)
-
-        if kind == "pillar":
+            res = [(cx + px * ux, cy + py * uy) for px, py in raw]
+        elif kind == "urn":
+            res = self._ellipse_silhouette(cx, cy + uy * 0.08, ux * 0.50, uy * 0.58, steps=12)
+        elif kind == "pillar":
             steps = 12
             rx = ux * 0.76
             ry = uy * 0.78
-            return [
+            res = [
                 (cx + math.copysign(abs(math.cos(a)) ** 0.72, math.cos(a)) * rx,
                  cy + math.copysign(abs(math.sin(a)) ** 0.72, math.sin(a)) * ry)
                 for a in (i * 2.0 * math.pi / steps for i in range(steps))
             ]
-
-        if kind == "turret":
+        elif kind == "turret":
             raw = [
                 (-56.0 / 96.0, 54.0 / 96.0),
                 (-72.0 / 96.0, 0.0),
@@ -304,19 +326,20 @@ class LightingSystem:
                 (72.0 / 96.0, 0.0),
                 (56.0 / 96.0, 54.0 / 96.0),
             ]
-            return [(cx + px * ux, cy + py * uy) for px, py in raw]
-
-        if kind == "barrier":
+            res = [(cx + px * ux, cy + py * uy) for px, py in raw]
+        elif kind == "barrier":
             steps = 12
             rx = ux * 0.80
             ry = uy * 0.72
-            return [
+            res = [
                 (cx + math.copysign(abs(math.cos(a)) ** 0.65, math.cos(a)) * rx,
                  cy + math.copysign(abs(math.sin(a)) ** 0.65, math.sin(a)) * ry)
                 for a in (i * 2.0 * math.pi / steps for i in range(steps))
             ]
-
-        return self._ellipse_silhouette(cx, cy, ux * 0.72, uy * 0.72, steps=12)
+        else:
+            res = self._ellipse_silhouette(cx, cy, ux * 0.72, uy * 0.72, steps=12)
+        self._silhouette_cache[ckey] = res
+        return res
 
     @staticmethod
     def _build_shadow_layers(slx, sly, scx, scy, pts, extrude):
@@ -593,7 +616,7 @@ class LightingSystem:
         preview_mode=False,
     ):
         cfg = self._sync_quality_buffers()
-        self._ensure_display_formats()
+        self._ensure_display_formats(screen)
         fuel = clamp(lantern_fuel, 0.14, 1.75)
         base_amb = room.theme.get("ambient", 0.34)
         amb = int(clamp(round(255 * base_amb * (0.42 + 0.58 * min(1.0, fuel))), 18, 136))
@@ -601,12 +624,12 @@ class LightingSystem:
             amb = min(160, amb + 28)
         self.light_buf.fill((amb, amb, amb))
 
-        flicker = 1.0 + 0.025 * math.sin(time_acc * 0.19) + 0.012 * math.sin(time_acc * 0.47)
+        q_t = int(time_acc * 0.5) * 2.0
+        flicker = 1.0 + 0.024 * math.sin(q_t * 0.19) + 0.010 * math.sin(q_t * 0.47)
         main_rad = clamp(332.0 * fuel * flicker, 135.0, 595.0)
         main_lum = int(clamp(204 * (0.48 + 0.52 * min(1.0, fuel)), 96, 224))
         self._blit_light(focus_x, focus_y, main_rad, main_lum)
-        if cfg.get("smooth_scale", True):
-            # Subtle inner warmth without blowing out into a flat clipped white disk
+        if self._is_ultra_pc():
             self._blit_light(focus_x, focus_y, main_rad * 0.36, int(main_lum * 0.22))
 
         ax, ay = aim_dir
@@ -616,7 +639,7 @@ class LightingSystem:
             cx1 = focus_x + ux * 88.0 * fuel
             cy1 = focus_y + uy * 88.0 * fuel
             self._blit_light(cx1, cy1, main_rad * 0.58, int(92 * min(1.0, fuel)))
-            if cfg.get("smooth_scale", True):
+            if self._is_ultra_pc():
                 cx2 = focus_x + ux * 165.0 * fuel
                 cy2 = focus_y + uy * 165.0 * fuel
                 self._blit_light(cx2, cy2, main_rad * 0.42, int(52 * min(1.0, fuel)))
@@ -646,7 +669,8 @@ class LightingSystem:
                 for tx, ty in getattr(room, "torch_positions", ()):
                     sec_lights.append((tx, ty, 175.0, 0.32))
                 sec_lights.sort(key=lambda s: (s[0] - focus_x) ** 2 + (s[1] - focus_y) ** 2)
-                for slx, sly, s_reach, s_int in sec_lights[:3]:
+                max_sec = 2 if self._is_ultra_pc() else 1
+                for slx, sly, s_reach, s_int in sec_lights[:max_sec]:
                     self._cast_obstacle_shadows(
                         slx,
                         sly,
@@ -657,12 +681,12 @@ class LightingSystem:
                     )
 
         for idx, (tx, ty) in enumerate(room.torch_positions):
-            tf = 0.90 + 0.10 * math.sin(time_acc * 0.17 + idx * 1.9)
+            tf = 0.90 + 0.10 * math.sin(q_t * 0.17 + idx * 1.9)
             self._blit_light(tx, ty, 198.0 * tf, int(156 * tf))
 
         for obs in room.obstacles:
             if obs.alive and obs.kind == "brazier":
-                bf = 0.92 + 0.08 * math.sin(time_acc * 0.23 + obs.rect.x * 0.05)
+                bf = 0.92 + 0.08 * math.sin(q_t * 0.23 + obs.rect.x * 0.05)
                 self._blit_light(obs.rect.centerx, obs.rect.centery, 180.0 * bf, int(148 * bf))
 
         for door in room.doors.values():
@@ -671,7 +695,7 @@ class LightingSystem:
 
         for mon in getattr(room, "monoliths", ()):
             if mon.alive:
-                m_pulse = 0.88 + 0.12 * math.sin(time_acc * 0.11)
+                m_pulse = 0.88 + 0.12 * math.sin(q_t * 0.11)
                 self._blit_light(mon.x, mon.y - 8, 180.0 * m_pulse, 158)
 
         for ped in room.pedestals:
@@ -689,9 +713,13 @@ class LightingSystem:
         if self.lw == self.width and self.lh == self.height:
             screen.blit(self.light_buf, (0, 0), special_flags=pygame.BLEND_MULT)
         else:
-            use_smooth = bool(cfg.get("smooth_scale", True)) and not _settings.is_android()
+            use_smooth = self._is_ultra_pc() or (
+                bool(cfg.get("smooth_scale", True))
+                and not _settings.is_android()
+                and self.lw * 2 <= self.width
+            )
             scale_fn = pygame.transform.smoothscale if use_smooth else pygame.transform.scale
-            if self._scaled_light.get_bitsize() == self.light_buf.get_bitsize():
+            if self._scaled_light.get_bitsize() == self.light_buf.get_bitsize() and self._scaled_light.get_size() == (self.width, self.height):
                 scale_fn(self.light_buf, (self.width, self.height), self._scaled_light)
             else:
                 self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))

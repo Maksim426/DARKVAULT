@@ -19,7 +19,7 @@ BASE_WIDTH = 1280
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 FPS = 60
-GAME_VERSION = "Alpha 1.0"
+GAME_VERSION = "Alpha 1.2"
 TITLE = f"Подземелье Тьмы · DarkVault {GAME_VERSION}"
 
 _VIEW_WIDTH = BASE_WIDTH
@@ -587,15 +587,21 @@ _DESKTOP_BOUNDS = (0, 0)
 
 def capture_desktop_bounds():
     global _DESKTOP_BOUNDS
-    if _DESKTOP_BOUNDS[0] > 0 and _DESKTOP_BOUNDS[1] > 0:
-        return _DESKTOP_BOUNDS
     try:
         if pygame.display.get_init():
-            info = pygame.display.Info()
-            cw = int(getattr(info, "current_w", 0) or 0)
-            ch = int(getattr(info, "current_h", 0) or 0)
-            if cw >= 320 and ch >= 240:
-                _DESKTOP_BOUNDS = (cw, ch)
+            if hasattr(pygame.display, "get_desktop_sizes"):
+                sizes = pygame.display.get_desktop_sizes()
+                if sizes and len(sizes[0]) >= 2:
+                    dw, dh = int(sizes[0][0] or 0), int(sizes[0][1] or 0)
+                    if dw >= 320 and dh >= 240:
+                        _DESKTOP_BOUNDS = (dw, dh)
+                        return _DESKTOP_BOUNDS
+            if _DESKTOP_BOUNDS[0] <= 0 or _DESKTOP_BOUNDS[1] <= 0:
+                info = pygame.display.Info()
+                cw = int(getattr(info, "current_w", 0) or 0)
+                ch = int(getattr(info, "current_h", 0) or 0)
+                if cw >= 320 and ch >= 240:
+                    _DESKTOP_BOUNDS = (cw, ch)
     except Exception:
         pass
     return _DESKTOP_BOUNDS
@@ -606,7 +612,19 @@ def get_desktop_bounds():
 
 
 def get_native_display_size(fallback=(1280, 720)):
-    """Return physical display resolution from pygame.display.Info() when available."""
+    """Return physical monitor resolution, preferring captured desktop bounds over resized window size."""
+    try:
+        if pygame.display.get_init() and hasattr(pygame.display, "get_desktop_sizes"):
+            sizes = pygame.display.get_desktop_sizes()
+            if sizes and len(sizes[0]) >= 2:
+                dw, dh = int(sizes[0][0] or 0), int(sizes[0][1] or 0)
+                if dw >= 320 and dh >= 240:
+                    return (dw, dh)
+    except Exception:
+        pass
+    bw, bh = _DESKTOP_BOUNDS
+    if bw >= 320 and bh >= 240:
+        return (bw, bh)
     try:
         if pygame.display.get_init():
             info = pygame.display.Info()
@@ -616,9 +634,6 @@ def get_native_display_size(fallback=(1280, 720)):
                 return (cw, ch)
     except Exception:
         pass
-    bw, bh = _DESKTOP_BOUNDS
-    if bw >= 320 and bh >= 240:
-        return (bw, bh)
     return tuple(fallback)
 
 
@@ -756,13 +771,17 @@ def format_key_name(key_code):
     return f"K{code}"
 
 
-def compute_wide_view_width(display_w=0, display_h=0):
-    mode = GAME_SETTINGS.get("wide_mode", "auto")
+def compute_wide_view_width(display_w=0, display_h=0, resolution_choice=None, wide_mode=None):
+    mode = GAME_SETTINGS.get("wide_mode", "auto") if wide_mode is None else wide_mode
     if mode in _WIDE_RATIOS:
         return _WIDE_RATIOS[mode]
-    if display_w > 0 and display_h > 0:
-        w = float(display_w)
-        h = float(display_h)
+    if resolution_choice is not None and len(resolution_choice) >= 2 and resolution_choice[0] > 0 and resolution_choice[1] > 0:
+        ref_w, ref_h = resolution_choice[0], resolution_choice[1]
+    else:
+        ref_w, ref_h = display_w, display_h
+    if ref_w > 0 and ref_h > 0:
+        w = float(ref_w)
+        h = float(ref_h)
         if is_android() and h > w:
             w, h = h, w
         ratio = w / max(1.0, h)
@@ -770,6 +789,52 @@ def compute_wide_view_width(display_w=0, display_h=0):
             raw = int(round((SCREEN_HEIGHT * ratio) / 8.0) * 8)
             return int(clamp(raw, BASE_WIDTH, 1840))
     return BASE_WIDTH
+
+
+def _fit_size_within_bounds(target_w, target_h, max_w, max_h):
+    tw = max(320, int(round(target_w)))
+    th = max(240, int(round(target_h)))
+    if max_w > 320 and max_h > 240 and (tw > max_w or th > max_h):
+        scale = min(max_w / float(tw), max_h / float(th))
+        tw = max(320, int(round(tw * scale)))
+        th = max(240, int(round(th * scale)))
+    return (tw, th)
+
+
+def resolve_display_metrics(native_size, resolution_choice=None, wide_mode="auto", fullscreen=False, android=False):
+    """Compute consistent (mode_size, view_width) binding resolution, widescreen, and desktop bounds."""
+    nat_w = max(320, int(native_size[0] if native_size and len(native_size) >= 2 else BASE_WIDTH))
+    nat_h = max(240, int(native_size[1] if native_size and len(native_size) >= 2 else SCREEN_HEIGHT))
+    w_mode = str(wide_mode or "auto")
+    if android:
+        vw = compute_wide_view_width(nat_w, nat_h, resolution_choice=None, wide_mode=w_mode)
+        return {"mode_size": (0, 0), "view_width": vw}
+
+    res = tuple(int(x) for x in resolution_choice) if (resolution_choice and len(resolution_choice) >= 2) else None
+    if fullscreen:
+        if w_mode in _WIDE_RATIOS:
+            vw = _WIDE_RATIOS[w_mode]
+        elif res is not None:
+            vw = compute_wide_view_width(res[0], res[1], resolution_choice=res, wide_mode=w_mode)
+        else:
+            vw = compute_wide_view_width(nat_w, nat_h, resolution_choice=None, wide_mode=w_mode)
+        return {"mode_size": (0, 0), "view_width": vw}
+
+    max_win_w = max(640, nat_w - 32)
+    max_win_h = max(360, nat_h - 64)
+    if res is not None:
+        win_w, win_h = _fit_size_within_bounds(res[0], res[1], max_win_w, max_win_h)
+        vw = compute_wide_view_width(win_w, win_h, resolution_choice=res, wide_mode=w_mode)
+        return {"mode_size": (win_w, win_h), "view_width": vw}
+
+    if w_mode in _WIDE_RATIOS:
+        vw = _WIDE_RATIOS[w_mode]
+        win_w, win_h = _fit_size_within_bounds(vw, SCREEN_HEIGHT, max_win_w, max_win_h)
+        return {"mode_size": (win_w, win_h), "view_width": vw}
+
+    vw = compute_wide_view_width(nat_w, nat_h, resolution_choice=None, wide_mode=w_mode)
+    win_w, win_h = _fit_size_within_bounds(vw, SCREEN_HEIGHT, max_win_w, max_win_h)
+    return {"mode_size": (win_w, win_h), "view_width": vw}
 
 
 def get_effects_config():
@@ -813,10 +878,10 @@ def get_resolution_light_scale():
     if rw <= 1300:
         return 0.85 if is_android() else 1.0
     if rw <= 1620:
-        return 1.15
+        return 1.08
     if rw <= 1960:
-        return 1.28
-    return 1.45
+        return 1.18
+    return 1.28
 
 
 def is_phone_layout(touch_active=False):
@@ -1810,8 +1875,8 @@ def prewarm_common_render_caches(view_w=None, light_w=None, light_h=None):
         for v_str in (128, 144, 160, 176):
             get_vignette_surf(lw, lh, v_str)
 
-    base_radii = (118.0, 130.0, 180.0, 198.0, 230.0, 260.0, 332.0, 344.0)
-    base_lums = (64, 96, 112, 144, 160, 192, 208)
+    base_radii = (118.0, 130.0, 144.0, 180.0, 198.0, 230.0, 260.0, 324.0, 332.0, 344.0)
+    base_lums = (48, 64, 80, 96, 112, 144, 160, 192, 208)
     for rad in base_radii:
         lr = max(10, int(round(rad * sx)))
         for lum in base_lums:

@@ -329,6 +329,7 @@ _DICE_CACHE = {}
 _SACRIFICE_CACHE = {}
 _FLAME_CACHE = {}
 _PORTAL_CACHE = {}
+_NPC_SCALED_CACHE = {}
 
 
 def _get_flame_sprite(kind, step):
@@ -1063,7 +1064,14 @@ def draw_npc_visual(screen, key, x, y, scale=1.0, age=0.0, activated=False):
         variant = "keeper_classic" if key == "shopkeeper" else key
         spr = _get_shopkeeper_sprite(variant)
         if abs(s - 1.0) > 0.04:
-            spr = pygame.transform.smoothscale(spr, (max(8, int(round(spr.get_width() * s))), max(8, int(round(spr.get_height() * s)))))
+            qs = max(0.35, round(s * 20.0) / 20.0)
+            ckey = ("shopkeeper", variant, qs)
+            cached = _NPC_SCALED_CACHE.get(ckey)
+            if cached is None:
+                _prune_cache(_NPC_SCALED_CACHE, 64)
+                cached = pygame.transform.smoothscale(spr, (max(8, int(round(spr.get_width() * qs))), max(8, int(round(spr.get_height() * qs)))))
+                _NPC_SCALED_CACHE[ckey] = cached
+            spr = cached
         bob = math.sin(age * 1.4) * 1.4 * s
         screen.blit(spr, (int(round(x - spr.get_width() * 0.5)), int(round(y - spr.get_height() * 0.56 + bob))))
         return
@@ -1071,7 +1079,14 @@ def draw_npc_visual(screen, key, x, y, scale=1.0, age=0.0, activated=False):
     mkey = key if key in MACHINE_TYPES else "slot_machine"
     spr = _get_machine_sprite(mkey)
     if abs(s - 1.0) > 0.04:
-        spr = pygame.transform.smoothscale(spr, (max(8, int(round(spr.get_width() * s))), max(8, int(round(spr.get_height() * s)))))
+        qs = max(0.35, round(s * 20.0) / 20.0)
+        ckey = ("machine", mkey, qs)
+        cached = _NPC_SCALED_CACHE.get(ckey)
+        if cached is None:
+            _prune_cache(_NPC_SCALED_CACHE, 64)
+            cached = pygame.transform.smoothscale(spr, (max(8, int(round(spr.get_width() * qs))), max(8, int(round(spr.get_height() * qs)))))
+            _NPC_SCALED_CACHE[ckey] = cached
+        spr = cached
     screen.blit(spr, (int(round(x - spr.get_width() * 0.5)), int(round(y - spr.get_height() * 0.5))))
     if mkey == "fortune_teller":
         pulse = 0.5 + 0.5 * math.sin(age * 2.2)

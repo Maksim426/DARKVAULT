@@ -75,6 +75,7 @@ from settings import (
     append_crash_log,
     apply_safe_boot_settings,
     blit_text_fitted,
+    capture_desktop_bounds,
     clamp,
     clear_boot_marker,
     clear_render_caches,
@@ -94,6 +95,7 @@ from settings import (
     get_panel_surf,
     get_particle_surf,
     get_resolution_choice,
+    get_resolution_light_scale,
     get_shadow_surf,
     get_user_data_dir,
     get_view_width,
@@ -107,6 +109,7 @@ from settings import (
     prewarm_common_render_caches,
     render_text_cached,
     reset_keybinds,
+    resolve_display_metrics,
     safe_read_json,
     save_user_settings,
     set_keybind,
@@ -239,6 +242,7 @@ def _init_sdl_subsystems():
             pygame.font.init()
     except Exception:
         pass
+    capture_desktop_bounds()
 
 
 def _load_shared_seeds():
@@ -449,13 +453,13 @@ class TitlePreviewSimulator:
         self._dirty = True
         self.load_scene(0)
 
-    def invalidate_cache(self):
+    def invalidate_cache(self, keep_room_bg=False):
         self._cached_surf = None
         self._cached_vw = 0
         self._cached_dimmed = False
         self._skip_acc = 0.0
         self._dirty = True
-        if self.room is not None and hasattr(self.room, "release_baked_bg"):
+        if (not keep_room_bg) and self.room is not None and hasattr(self.room, "release_baked_bg"):
             self.room.release_baked_bg()
 
     def load_scene(self, idx):
@@ -725,6 +729,7 @@ class Game:
         self._scaled_mode = False
         self._finger_events_seen = False
         self.app_in_background = False
+        capture_desktop_bounds()
         start_fs = bool(GAME_SETTINGS.get("fullscreen", False)) or is_android()
         self._apply_display_mode(start_fs, persist=False)
         self._sync_view_size(
@@ -755,11 +760,7 @@ class Game:
         self.quest_manager = QuestManager()
         self.shared_seeds = _load_shared_seeds()
         self._world_surf = pygame.Surface((BASE_WIDTH, SCREEN_HEIGHT))
-        if pygame.display.get_surface() is not None:
-            try:
-                self._world_surf = self._world_surf.convert()
-            except Exception:
-                pass
+        self._convert_world_surf()
         try:
             prewarm_common_render_caches(view_w=get_view_width(), light_w=self.lighting.lw, light_h=self.lighting.lh)
             low_pwr_init = bool(is_android() or is_phone_layout(self.touch.is_active()))
@@ -774,6 +775,7 @@ class Game:
         except Exception:
             pass
         self._render_loading(1.0, "loading_init")
+        self._drain_clock()
 
         self.state = "MENU"
         self.prev_state = "MENU"
@@ -914,29 +916,57 @@ class Game:
         self.time_acc = 0.0
         self.fps_val = 60.0
 
+    def _drain_clock(self):
+        if hasattr(self, "clock") and self.clock is not None:
+            try:
+                self.clock.tick(FPS)
+            except Exception:
+                pass
+
+    def _convert_world_surf(self):
+        if getattr(self, "_world_surf", None) is None:
+            self._world_surf = pygame.Surface((BASE_WIDTH, SCREEN_HEIGHT))
+        ref = self.display_surf or (pygame.display.get_surface() if pygame.display.get_init() else None)
+        if ref is not None:
+            try:
+                self._world_surf = self._world_surf.convert(ref)
+            except Exception:
+                pass
+
     def _sync_view_size(self, dw=0, dh=0):
+        res_choice = None if is_android() else get_resolution_choice()
         if dw <= 0 or dh <= 0:
             dw, dh = get_native_display_size((BASE_WIDTH, SCREEN_HEIGHT))
-        target_vw = compute_wide_view_width(dw, dh)
-        set_view_width(target_vw)
+        target_vw = compute_wide_view_width(dw, dh, resolution_choice=res_choice)
+        vw_changed = set_view_width(target_vw)
+        ref = self.display_surf or (pygame.display.get_surface() if pygame.display.get_init() else None)
         if self.screen is None or self.screen.get_width() != target_vw or self.screen.get_height() != SCREEN_HEIGHT:
             self.screen = pygame.Surface((target_vw, SCREEN_HEIGHT))
-            if pygame.display.get_surface() is not None:
-                try:
+        if ref is not None:
+            try:
+                if self.screen.get_bitsize() != ref.get_bitsize():
+                    self.screen = self.screen.convert(ref)
+                else:
                     self.screen = self.screen.convert()
-                except Exception:
-                    pass
+            except Exception:
+                pass
         if self._menu_dim is None or self._menu_dim.get_width() != target_vw or self._menu_dim.get_height() != SCREEN_HEIGHT:
             self._menu_dim = pygame.Surface((target_vw, SCREEN_HEIGHT), pygame.SRCALPHA)
             self._menu_dim.fill((6, 6, 6, 132))
-            if pygame.display.get_surface() is not None:
+            if ref is not None:
                 try:
-                    self._menu_dim = self._menu_dim.convert_alpha()
+                    self._menu_dim = self._menu_dim.convert_alpha(ref)
                 except Exception:
                     pass
+        if getattr(self, "_world_surf", None) is not None:
+            self._convert_world_surf()
+        if hasattr(self, "lighting") and self.lighting is not None:
+            self.lighting.reset_display_formats()
         if hasattr(self, "touch") and self.touch is not None:
             self.touch._sync_layout()
             if hasattr(self, "ui") and self.ui is not None:
+                if vw_changed:
+                    self.ui._minimap_key = None
                 self.ui.sync_font_scale(is_phone_layout(self.touch.is_active()))
 
     def _ensure_display_synced(self):
@@ -986,15 +1016,6 @@ class Game:
             rx = (dw - rw) // 2
             ry = (dh - rh) // 2
         self._present_rect = pygame.Rect(rx, ry, rw, rh)
-        res_choice = get_resolution_choice()
-        if res_choice is not None:
-            cw = max(320, min(rw, int(round(res_choice[0] * (vw / float(BASE_WIDTH))))))
-            ch = max(180, min(rh, res_choice[1]))
-            if cw < rw or ch < rh:
-                try:
-                    self._present_scale_buf = pygame.Surface((cw, ch)).convert(self.display_surf)
-                except Exception:
-                    self._present_scale_buf = pygame.Surface((cw, ch))
         if dw != vw or dh != SCREEN_HEIGHT or rx != 0 or ry != 0:
             try:
                 self._present_buf = pygame.Surface((rw, rh)).convert(self.display_surf)
@@ -1007,11 +1028,15 @@ class Game:
             GAME_SETTINGS["resolution"] = "auto"
         GAME_SETTINGS["fullscreen"] = bool(fullscreen)
         self._scaled_mode = False
-        scaled_flag = getattr(pygame, "SCALED", 0)
         res_choice = None if is_android() else get_resolution_choice()
         nat_w, nat_h = get_native_display_size((BASE_WIDTH, SCREEN_HEIGHT))
-        wide_vw = compute_wide_view_width(nat_w, nat_h)
-        use_scaled = bool(scaled_flag) and (not is_android()) and os.environ.get("SDL_VIDEODRIVER", "") != "dummy"
+        metrics = resolve_display_metrics(
+            (nat_w, nat_h),
+            resolution_choice=res_choice,
+            wide_mode=GAME_SETTINGS.get("wide_mode", "auto"),
+            fullscreen=bool(fullscreen),
+            android=is_android(),
+        )
         if is_android():
             # Native 32-bit fullscreen avoids SDL_Renderer / SCALED EGL context-loss crashes and 16-bit banding
             android_tries = [
@@ -1032,55 +1057,34 @@ class Game:
                 except Exception:
                     self.display_surf = None
         elif fullscreen:
-            if GAME_SETTINGS.get("wide_mode", "auto") == "auto" and res_choice is None:
-                target_size = (0, 0)
-            else:
-                target_size = res_choice if res_choice is not None else (wide_vw, SCREEN_HEIGHT)
-            if use_scaled and res_choice is None and wide_vw == BASE_WIDTH and GAME_SETTINGS.get("wide_mode", "auto") != "auto":
+            self.display_surf = None
+            fs_tries = [
+                ((0, 0), pygame.FULLSCREEN | pygame.DOUBLEBUF),
+                ((0, 0), pygame.FULLSCREEN),
+                ((nat_w, nat_h), pygame.FULLSCREEN | pygame.DOUBLEBUF),
+                ((nat_w, nat_h), pygame.FULLSCREEN),
+                ((BASE_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN),
+            ]
+            for size, flags in fs_tries:
                 try:
-                    self.display_surf = pygame.display.set_mode((BASE_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN | scaled_flag, 32)
-                    self._scaled_mode = True
+                    self.display_surf = pygame.display.set_mode(size, flags, 32)
+                    break
                 except Exception:
-                    self.display_surf = None
-            if self.display_surf is None:
-                for size, flags in ((target_size, pygame.FULLSCREEN | pygame.DOUBLEBUF), ((0, 0), pygame.FULLSCREEN), ((BASE_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN)):
                     try:
-                        self.display_surf = pygame.display.set_mode(size, flags, 32)
+                        self.display_surf = pygame.display.set_mode(size, flags)
                         break
                     except Exception:
-                        try:
-                            self.display_surf = pygame.display.set_mode(size, flags)
-                            break
-                        except Exception:
-                            self.display_surf = None
+                        self.display_surf = None
         else:
-            if res_choice is not None:
-                win_size = res_choice
-            else:
-                win_w, win_h = wide_vw, SCREEN_HEIGHT
+            win_size = tuple(metrics["mode_size"])
+            self.display_surf = None
+            try:
+                self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE, 32)
+            except Exception:
                 try:
-                    info = pygame.display.Info()
-                    if info.current_w > 320 and win_w > info.current_w - 40:
-                        scale_w = (info.current_w - 40) / float(win_w)
-                        win_w = int(round(win_w * scale_w))
-                        win_h = max(360, int(round(win_h * scale_w)))
-                except Exception:
-                    pass
-                win_size = (win_w, win_h)
-            if use_scaled and win_size == (BASE_WIDTH, SCREEN_HEIGHT):
-                try:
-                    self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE | scaled_flag, 32)
-                    self._scaled_mode = True
+                    self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE)
                 except Exception:
                     self.display_surf = None
-            if self.display_surf is None:
-                try:
-                    self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE, 32)
-                except Exception:
-                    try:
-                        self.display_surf = pygame.display.set_mode(win_size, pygame.RESIZABLE)
-                    except Exception:
-                        self.display_surf = None
         if self.display_surf is None:
             # Bulletproof recovery for Linux / Wayland / X11 / headless
             GAME_SETTINGS["fullscreen"] = False
@@ -1150,20 +1154,6 @@ class Game:
         # Some Android/SDL wrappers deliver pixel coordinates (> 1.5) instead of normalized 0..1
         if fx > 1.5 or fy > 1.5:
             return self._to_logical_pos((fx, fy))
-        if self._scaled_mode and hasattr(pygame.display, "get_window_size"):
-            try:
-                ww, wh = pygame.display.get_window_size()
-            except Exception:
-                ww, wh = self.display_surf.get_size() if self.display_surf is not None else (vw, SCREEN_HEIGHT)
-            if ww > 0 and wh > 0:
-                scale = min(ww / float(vw), wh / float(SCREEN_HEIGHT))
-                rw = max(1.0, vw * scale)
-                rh = max(1.0, SCREEN_HEIGHT * scale)
-                rx = (ww - rw) * 0.5
-                ry = (wh - rh) * 0.5
-                lx = (fx * ww - rx) * (vw / rw)
-                ly = (fy * wh - ry) * (SCREEN_HEIGHT / rh)
-                return (int(clamp(round(lx), 0, vw - 1)), int(clamp(round(ly), 0, SCREEN_HEIGHT - 1)))
         if self.display_surf is not None:
             dw, dh = self.display_surf.get_size()
         else:
@@ -1220,31 +1210,33 @@ class Game:
         pr = self._present_rect
         if dw == vw and dh == SCREEN_HEIGHT and pr.topleft == (0, 0):
             self.display_surf.blit(self.screen, (0, 0))
+            return
+        if pr.x > 0:
+            self.display_surf.fill((4, 4, 4), (0, 0, pr.x, dh))
+        if pr.right < dw:
+            self.display_surf.fill((4, 4, 4), (pr.right, 0, dw - pr.right, dh))
+        if pr.y > 0:
+            self.display_surf.fill((4, 4, 4), (0, 0, dw, pr.y))
+        if pr.bottom < dh:
+            self.display_surf.fill((4, 4, 4), (0, pr.bottom, dw, dh - pr.bottom))
+        use_smooth = (not is_android()) and (GAME_SETTINGS.get("effects_quality", "high") == "ultra") and (pr.w <= 1920)
+        scale_fn = pygame.transform.smoothscale if use_smooth else pygame.transform.scale
+        if self.display_surf.get_bitsize() == self.screen.get_bitsize():
+            if pr.topleft == (0, 0) and pr.size == (dw, dh):
+                scale_fn(self.screen, (dw, dh), self.display_surf)
+                return
+            try:
+                sub = self.display_surf.subsurface(pr)
+                scale_fn(self.screen, (pr.w, pr.h), sub)
+                return
+            except Exception:
+                pass
+        if self._present_buf is not None and self._present_buf.get_bitsize() == self.screen.get_bitsize() and self._present_buf.get_size() == pr.size:
+            scale_fn(self.screen, (pr.w, pr.h), self._present_buf)
+            self.display_surf.blit(self._present_buf, pr.topleft)
         else:
-            if pr.x > 0:
-                self.display_surf.fill((4, 4, 4), (0, 0, pr.x, dh))
-            if pr.right < dw:
-                self.display_surf.fill((4, 4, 4), (pr.right, 0, dw - pr.right, dh))
-            if pr.y > 0:
-                self.display_surf.fill((4, 4, 4), (0, 0, dw, pr.y))
-            if pr.bottom < dh:
-                self.display_surf.fill((4, 4, 4), (0, pr.bottom, dw, dh - pr.bottom))
-            scale_fn = pygame.transform.scale if is_android() else pygame.transform.smoothscale
-            if self._present_scale_buf is not None:
-                sw, sh = self._present_scale_buf.get_size()
-                scale_fn(self.screen, (sw, sh), self._present_scale_buf)
-                if self._present_buf is not None and self._present_buf.get_bitsize() == self._present_scale_buf.get_bitsize():
-                    scale_fn(self._present_scale_buf, (pr.w, pr.h), self._present_buf)
-                    self.display_surf.blit(self._present_buf, pr.topleft)
-                else:
-                    scaled = scale_fn(self._present_scale_buf, (pr.w, pr.h))
-                    self.display_surf.blit(scaled, pr.topleft)
-            elif self._present_buf is not None and self._present_buf.get_bitsize() == self.screen.get_bitsize():
-                scale_fn(self.screen, (pr.w, pr.h), self._present_buf)
-                self.display_surf.blit(self._present_buf, pr.topleft)
-            else:
-                scaled = scale_fn(self.screen, (pr.w, pr.h))
-                self.display_surf.blit(scaled, pr.topleft)
+            scaled = scale_fn(self.screen, (pr.w, pr.h))
+            self.display_surf.blit(scaled, pr.topleft)
 
     def _get_loading_art(self, vw):
         max_w = max(320, min(920, int(vw * 0.76)))
@@ -1546,7 +1538,7 @@ class Game:
             pygame.key.stop_text_input()
         except Exception:
             pass
-        self._render_loading(0.20, "loading_world")
+        self._render_loading(0.05, "loading_prepare")
         self.touch.reset()
         self.quest_manager.reset()
         self.game_mode = GAME_MODES[self.selected_mode_idx]
@@ -1640,12 +1632,46 @@ class Game:
         if self.lan_host.running:
             self.lan_host.update_lobby_meta(host_hero_id=hero_id, game_mode=self.game_mode, in_run=True)
             self._push_lan_snapshot()
+        self._drain_clock()
         play_sound("door")
 
-    def _prewarm_floor_assets(self):
+    def _prewarm_floor_assets(self, progress_cb=None):
+        def _emit(frac):
+            if progress_cb is not None:
+                try:
+                    progress_cb(clamp(float(frac), 0.0, 1.0))
+                except Exception:
+                    pass
+
         try:
-            if self.current_room is not None and hasattr(self.current_room, "_bake_background"):
-                self.current_room._bake_background()
+            bake_queue = []
+            seen_coords = set()
+            if self.current_room is not None:
+                bake_queue.append(self.current_room)
+                seen_coords.add(self.current_coord)
+            for door in getattr(self.current_room, "doors", {}).values() if self.current_room is not None else ():
+                nb = self.rooms.get(door.target_coord)
+                if nb is not None and door.target_coord not in seen_coords:
+                    bake_queue.append(nb)
+                    seen_coords.add(door.target_coord)
+            for coord, rm in getattr(self, "rooms", {}).items():
+                if coord not in seen_coords and getattr(rm, "room_type", "") in ("boss", "treasure", "shop", "library"):
+                    bake_queue.append(rm)
+                    seen_coords.add(coord)
+            for coord, rm in getattr(self, "rooms", {}).items():
+                if coord not in seen_coords:
+                    bake_queue.append(rm)
+                    seen_coords.add(coord)
+
+            max_bake = 6 if is_android() else min(24, len(bake_queue))
+            bake_targets = bake_queue[:max_bake]
+            tot_b = max(1, len(bake_targets))
+            for bi, rm in enumerate(bake_targets):
+                if getattr(rm, "_baked_bg", None) is None and hasattr(rm, "_bake_background"):
+                    rm._bake_background()
+                if (bi + 1) % 3 == 0 or bi + 1 == tot_b:
+                    _emit(0.72 * ((bi + 1) / float(tot_b)))
+
             vw = get_view_width()
             world_ox = get_world_offset_x()
             if world_ox > 0 and self.current_room is not None and self.screen is not None:
@@ -1655,6 +1681,7 @@ class Game:
                 light_w=getattr(self.lighting, "lw", None),
                 light_h=getattr(self.lighting, "lh", None),
             )
+            _emit(0.84)
             scratch = getattr(self, "_world_surf", None) or self.screen
             if scratch is not None and self.current_room is not None:
                 self.current_room.draw(scratch, 0.0, draw_dust=True)
@@ -1681,11 +1708,13 @@ class Game:
                         lantern_fuel=1.0,
                         aim_dir=self.player.facing,
                     )
+            _emit(1.0)
         except Exception:
             pass
 
     def _generate_floor(self, level):
-        self._render_loading(0.45, "loading_floor", f"{tr('floor_label')} {int(level)}")
+        lvl_detail = f"{tr('floor_label')} {int(level)}"
+        self._render_loading(0.06, "loading_prepare", lvl_detail)
         if getattr(self, "rooms", None):
             for prev_rm in self.rooms.values():
                 if hasattr(prev_rm, "release_baked_bg"):
@@ -1694,9 +1723,15 @@ class Game:
         floor_seed = f"{self.active_seed}:F{self.floor_level}" if self.active_seed else None
         if floor_seed:
             random.seed(floor_seed)
+        self._render_loading(0.12, "loading_layout", lvl_detail)
         gen = DungeonGenerator(self.floor_level, seed=floor_seed, game_mode=self.game_mode)
         self.floor_modifier = gen.floor_modifier
-        self.rooms = gen.generate_floor()
+
+        def _on_gen_progress(frac, stage_key="loading_rooms", _det=""):
+            mapped = 0.14 + 0.38 * clamp(float(frac), 0.0, 1.0)
+            self._render_loading(mapped, stage_key, lvl_detail)
+
+        self.rooms = gen.generate_floor(progress_cb=_on_gen_progress)
         self.floor_pedestals_spawned = sum(
             len([ped for ped in getattr(rm, "pedestals", []) if getattr(ped, "alive", True)])
             for rm in self.rooms.values()
@@ -1714,10 +1749,16 @@ class Game:
         self._revive_fallen_coop_player(0.5)
         self.floor_took_damage = False
         self.room_took_damage = False
-        self._render_loading(0.76, "loading_floor", f"{tr('floor_label')} {int(level)}")
-        self._prewarm_floor_assets()
-        self._render_loading(0.95, "loading_floor", f"{tr('floor_label')} {int(level)}")
+        self._render_loading(0.56, "loading_optimize", lvl_detail)
+
+        def _on_prewarm_progress(frac):
+            mapped = 0.56 + 0.40 * clamp(float(frac), 0.0, 1.0)
+            self._render_loading(mapped, "loading_optimize", lvl_detail)
+
+        self._prewarm_floor_assets(progress_cb=_on_prewarm_progress)
+        self._render_loading(1.0, "loading_optimize", lvl_detail)
         self.fade_alpha = 240.0
+        self._drain_clock()
         if getattr(self, "lan_host", None) is not None and self.lan_host.running:
             self.lan_host.update_lobby_meta(in_run=True)
             self._push_lan_snapshot()
@@ -1751,8 +1792,13 @@ class Game:
                 break
 
     def _enter_room(self, target_coord, from_dir):
-        if self.current_room is not None and hasattr(self.current_room, "release_baked_bg"):
-            self.current_room.release_baked_bg()
+        if is_android() and self.current_room is not None and self.rooms:
+            baked = [r for r in self.rooms.values() if getattr(r, "_baked_bg", None) is not None]
+            if len(baked) > 6:
+                for rm_old in baked:
+                    if rm_old is not self.current_room and rm_old.coord != (0, 0):
+                        rm_old.release_baked_bg()
+                        break
         if target_coord == (99, 99):
             self.devil_return_coord = self.current_coord if self.current_coord in self.rooms else (0, 0)
             exit_dir = {"N": "S", "S": "N", "E": "W", "W": "E"}.get(from_dir, "S")
@@ -3885,6 +3931,8 @@ class Game:
             clear_render_caches(include_text=False)
             if getattr(self, "preview", None) is not None:
                 self.preview.invalidate_cache()
+            if getattr(self, "lighting", None) is not None:
+                self.lighting._sync_quality_buffers()
             try:
                 prewarm_common_render_caches(
                     view_w=get_view_width(),
@@ -3899,19 +3947,32 @@ class Game:
             nxt = RESOLUTION_CHOICES[(RESOLUTION_CHOICES.index(cur) + step) % len(RESOLUTION_CHOICES)] if cur in RESOLUTION_CHOICES else "auto"
             GAME_SETTINGS["resolution"] = nxt
             self._apply_display_mode(GAME_SETTINGS.get("fullscreen", False))
+            if getattr(self, "lighting", None) is not None:
+                self.lighting.reset_display_formats()
+                self.lighting._sync_quality_buffers()
+            try:
+                prewarm_common_render_caches(
+                    view_w=get_view_width(),
+                    light_w=getattr(self.lighting, "lw", None),
+                    light_h=getattr(self.lighting, "lh", None),
+                )
+            except Exception:
+                pass
             if getattr(self, "preview", None) is not None:
-                self.preview.invalidate_cache()
+                self.preview.invalidate_cache(keep_room_bg=True)
+            self._drain_clock()
         elif row_idx == 7:
             cur = GAME_SETTINGS.get("wide_mode", "auto")
             nxt = WIDE_MODE_CHOICES[(WIDE_MODE_CHOICES.index(cur) + step) % len(WIDE_MODE_CHOICES)] if cur in WIDE_MODE_CHOICES else "auto"
             GAME_SETTINGS["wide_mode"] = nxt
             if is_android():
                 self._update_present_rect()
+                save_user_settings()
             else:
                 self._apply_display_mode(GAME_SETTINGS.get("fullscreen", False))
             if getattr(self, "preview", None) is not None:
-                self.preview.invalidate_cache()
-            save_user_settings()
+                self.preview.invalidate_cache(keep_room_bg=True)
+            self._drain_clock()
         elif row_idx == 8:
             cur = GAME_SETTINGS.get("ui_scale", "auto")
             nxt = UI_SCALE_CHOICES[(UI_SCALE_CHOICES.index(cur) + step) % len(UI_SCALE_CHOICES)] if cur in UI_SCALE_CHOICES else "auto"
@@ -3919,12 +3980,13 @@ class Game:
             self.touch._sync_layout()
             self.ui.sync_font_scale(is_phone_layout(self.touch.is_active()))
             if getattr(self, "preview", None) is not None:
-                self.preview.invalidate_cache()
+                self.preview.invalidate_cache(keep_room_bg=True)
             save_user_settings()
         elif row_idx == 9:
             self._apply_display_mode(not GAME_SETTINGS.get("fullscreen", False))
             if getattr(self, "preview", None) is not None:
-                self.preview.invalidate_cache()
+                self.preview.invalidate_cache(keep_room_bg=True)
+            self._drain_clock()
         elif row_idx == 10:
             GAME_SETTINGS["console_enabled"] = not GAME_SETTINGS.get("console_enabled", False)
             if not GAME_SETTINGS["console_enabled"]:
@@ -5928,13 +5990,15 @@ class Game:
                     err_msg = f"Ошибка записи ({reason})" if lang == "ru" else f"Save failed ({reason})"
                     self._set_saves_feedback(err_msg)
             elif action == "load":
-                self._render_loading(0.35, "loading_save")
+                self._render_loading(0.18, "loading_prepare")
+                self._render_loading(0.45, "loading_save")
                 ok, _ = load_run_from_slot(slot_num, self)
                 if ok:
                     self._render_loading(1.0, "loading_save")
                     self.coop_enabled = bool(self.player2 is not None)
                     self.run_recorded = False
                     self.floor_took_damage = False
+                    self._drain_clock()
                     play_sound("door")
                 else:
                     play_sound("hurt")
@@ -6048,6 +6112,7 @@ class Game:
             if self.preview.room is not None and getattr(self.preview.room, "_baked_bg", None) is None:
                 self.preview.room._bake_background()
         self.state = "MENU"
+        self._drain_clock()
 
     def handle_events(self):
         self._ensure_display_synced()
