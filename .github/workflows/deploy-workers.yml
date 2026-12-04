@@ -1,0 +1,136 @@
+name: Deploy Cloudflare Workers (TG & VK Bots)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'workers/tg/**'
+      - 'workers/vk/**'
+      - '.github/workflows/deploy-workers.yml'
+
+jobs:
+  deploy-tg-worker:
+    name: Deploy Telegram Bot Worker
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in Repository secrets."
+            exit 1
+          fi
+
+      - name: Deploy workers/tg via Wrangler
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/tg
+          command: deploy
+
+      - name: Sync Telegram Worker secrets
+        working-directory: workers/tg
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID || vars.TELEGRAM_CHANNEL_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          put_secret() {
+            local name="$1"
+            local value="$2"
+            if [ -n "$value" ]; then
+              printf '%s' "$value" | npx --yes wrangler@3 secret put "$name"
+            fi
+          }
+          put_secret "TELEGRAM_BOT_TOKEN" "$TELEGRAM_BOT_TOKEN"
+          put_secret "TELEGRAM_WEBHOOK_SECRET" "$TELEGRAM_WEBHOOK_SECRET"
+          put_secret "TELEGRAM_CHANNEL_ID" "$TELEGRAM_CHANNEL_ID"
+          put_secret "GEMINI_API_KEY" "$GEMINI_API_KEY"
+
+      - name: Register Telegram Webhook URL
+        if: ${{ (secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN) != '' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_URL: ${{ vars.TELEGRAM_WEBHOOK_URL || 'https://darkvaultassistantbot.maksimpoliebko100.workers.dev/' }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+        run: |
+          node -e '
+            const token = process.env.TELEGRAM_BOT_TOKEN;
+            const url = process.env.TELEGRAM_WEBHOOK_URL;
+            const secret = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+            const payload = { url, drop_pending_updates: false };
+            if (secret) payload.secret_token = secret;
+            fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            }).then(r => r.json()).then(d => {
+              console.log("setWebhook:", JSON.stringify(d));
+              if (!d.ok) process.exit(1);
+            });
+          '
+
+  deploy-vk-worker:
+    name: Deploy VK Callback API Worker
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in Repository secrets."
+            exit 1
+          fi
+
+      - name: Deploy workers/vk via Wrangler
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/vk
+          command: deploy
+
+      - name: Sync VK Worker secrets
+        working-directory: workers/vk
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VK_GROUP_TOKEN: ${{ secrets.VK_GROUP_TOKEN }}
+          VK_SECRET: ${{ secrets.VK_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          put_secret() {
+            local name="$1"
+            local value="$2"
+            if [ -n "$value" ]; then
+              printf '%s' "$value" | npx --yes wrangler@3 secret put "$name"
+            fi
+          }
+          put_secret "VK_GROUP_TOKEN" "$VK_GROUP_TOKEN"
+          put_secret "VK_SECRET" "$VK_SECRET"
+          put_secret "GEMINI_API_KEY" "$GEMINI_API_KEY"

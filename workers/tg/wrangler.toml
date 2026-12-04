@@ -1,0 +1,23 @@
+name = "darkvaultassistantbot"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+TELEGRAM_BOT_USERNAME = "darkvault_assistant_bot"
+TELEGRAM_WEBHOOK_URL = "https://darkvaultassistantbot.maksimpoliebko100.workers.dev/"
+TELEGRAM_ADMIN_ID = "7119488676"
+VK_GROUP_URL = "https://vk.com/club243946710"
+BOT_REQUIRE_MODERATION = "false"
+GEMINI_MODEL = "gemini-4-hydrogen"
+
+# Опционально: подключите Cloudflare KV для сохранения состояния «Баг или идея» с TTL и защиты от дублей.
+# Создайте namespace командой: npx wrangler kv namespace create BOT_KV
+# [[kv_namespaces]]
+# binding = "BOT_KV"
+# id = "ВСТАВЬТЕ_KV_NAMESPACE_ID"
+
+# Секреты задаются только через `wrangler secret put` (или GitHub Actions Deploy Workers):
+# npx wrangler secret put TELEGRAM_BOT_TOKEN
+# npx wrangler secret put TELEGRAM_CHANNEL_ID        # @username или -100...
+# npx wrangler secret put TELEGRAM_WEBHOOK_SECRET    # опционально
+# npx wrangler secret put GEMINI_API_KEY             # опционально

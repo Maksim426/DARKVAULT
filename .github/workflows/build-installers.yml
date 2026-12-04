@@ -189,6 +189,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository (with commit history & screenshots)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 25
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Download Windows artifacts
         uses: actions/download-artifact@v4
         with:
@@ -316,4 +326,31 @@ jobs:
             echo "Опубликовано в \`maksim426/darkvault-game\` (версия \`${ITCH_VERSION}\`): \`windows\`, \`linux\`, \`linux-deb\`, \`linux-tar-gz\`, \`android\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
-
+      - name: Announce Update in Telegram & VK
+        if: ${{ success() }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID || vars.TELEGRAM_CHANNEL_ID }}
+          TELEGRAM_BOT_USERNAME: ${{ vars.TELEGRAM_BOT_USERNAME || 'darkvault_assistant_bot' }}
+          TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID || vars.TELEGRAM_ADMIN_ID || '7119488676' }}
+          VK_GROUP_TOKEN: ${{ secrets.VK_GROUP_TOKEN }}
+          VK_USER_TOKEN: ${{ secrets.VK_USER_TOKEN }}
+          VK_GROUP_ID: ${{ vars.VK_GROUP_ID || '243946710' }}
+          VK_GROUP_URL: ${{ vars.VK_GROUP_URL || 'https://vk.com/club243946710' }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            export RELEASE_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            export RELEASE_VERSION="alpha-${GITHUB_SHA::7}"
+          fi
+          OUTPUT=$(node scripts/announce_release.mjs)
+          echo "$OUTPUT"
+          {
+            echo ""
+            echo "### Автопостинг анонса (Telegram & VK)"
+            echo '```json'
+            echo "$OUTPUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,11 +1,13 @@
 name = "darkvault-vk-bot"
-main = "worker.js"
+main = "index.js"
 compatibility_date = "2026-01-01"
 
 [vars]
 VK_GROUP_ID = "243946710"
+VK_GROUP_URL = "https://vk.com/club243946710"
 VK_CONFIRMATION = "0375280e"
-ADMIN_VK_ID = "886852151"
+VK_ADMIN_USER_ID = "886852151"
+BOT_REQUIRE_MODERATION = "false"
 GEMINI_MODEL = "gemini-4-hydrogen"
 
 # Опционально: подключите Cloudflare KV для сохранения состояния «Баг или идея» с TTL и дедупликации event_id.
@@ -14,7 +16,7 @@ GEMINI_MODEL = "gemini-4-hydrogen"
 # binding = "BOT_KV"
 # id = "ВСТАВЬТЕ_KV_NAMESPACE_ID"
 
-# Секреты задаются только через `wrangler secret put` (не храните их в этом файле):
+# Секреты задаются только через `wrangler secret put` (или GitHub Actions Deploy Workers):
 # npx wrangler secret put VK_GROUP_TOKEN
 # npx wrangler secret put VK_SECRET
 # npx wrangler secret put GEMINI_API_KEY      # опционально

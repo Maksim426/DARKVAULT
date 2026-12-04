@@ -1,11 +1,12 @@
 # Боты DARKVAULT («Подземелье Тьмы») для Cloudflare Workers
 
-Готовые автономные ES-модули без внешних зависимостей для **Telegram Bot API** и **ВКонтакте Callback API** с поддержкой **Cloudflare KV** (сохранение состояния «Баг или идея» с TTL 30 мин и дедупликация повторных событий) и опционального ИИ-ассистента на **Gemini API**.
+Готовые автономные ES-модули без внешних зависимостей для **Telegram Bot API** и **ВКонтакте Callback API** с поддержкой **Cloudflare KV** (сохранение состояния «Баг или идея» с TTL 30 мин и дедупликация повторных событий), флага модерации `BOT_REQUIRE_MODERATION` и ИИ-ответов на **Gemini API**.
 
 ## Состав файлов
 
-- `workers/telegram/worker.js` и `workers/telegram/wrangler.toml` — Telegram-бот
-- `workers/vk/worker.js` и `workers/vk/wrangler.toml` — ВК-бот (группа `243946710`, админ `886852151`)
+- `workers/tg/index.js` и `workers/tg/wrangler.toml` — Telegram-бот (`@darkvault_assistant_bot`, админ `7119488676`, webhook `https://darkvaultassistantbot.maksimpoliebko100.workers.dev/`)
+- `workers/vk/index.js` и `workers/vk/wrangler.toml` — ВК-бот (группа `243946710`, подтверждение `0375280e`, админ `886852151`)
+- `workers/telegram/worker.js` и `workers/vk/worker.js` — обёртки совместимости, реэкспортирующие основные модули
 
 ## 1. Подготовка Cloudflare KV (опционально)
 
@@ -15,28 +16,27 @@
 npx wrangler kv namespace create BOT_KV
 ```
 
-Скопируйте полученный `id` в `[[kv_namespaces]]` внутри `workers/telegram/wrangler.toml` и `workers/vk/wrangler.toml` (можно использовать один общий или два разных namespace с binding `BOT_KV`).
+Скопируйте полученный `id` в `[[kv_namespaces]]` внутри `workers/tg/wrangler.toml` и `workers/vk/wrangler.toml`.
 
 ## 2. Деплой Telegram-бота
 
 ```bash
-cd workers/telegram
-npx wrangler secret put BOT_TOKEN
-npx wrangler secret put ADMIN_ID
-# Опционально:
-npx wrangler secret put WEBHOOK_SECRET
-npx wrangler secret put GEMINI_API_KEY
+cd workers/tg
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET    # опционально
+npx wrangler secret put TELEGRAM_CHANNEL_ID        # опционально (@username или -100...)
+npx wrangler secret put GEMINI_API_KEY             # опционально
 npx wrangler deploy
 ```
 
-После деплоя привяжите webhook в Telegram (подставьте ваш URL воркера, `BOT_TOKEN` и `WEBHOOK_SECRET`):
+После деплоя привяжите webhook в Telegram (если не обновляется автоматически):
 
 ```bash
-curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
   -H "Content-Type: application/json" \
   -d '{
-    "url": "https://darkvault-telegram-bot.<your-subdomain>.workers.dev",
-    "secret_token": "<WEBHOOK_SECRET>"
+    "url": "https://darkvaultassistantbot.maksimpoliebko100.workers.dev/",
+    "secret_token": "<TELEGRAM_WEBHOOK_SECRET>"
   }'
 ```
 
@@ -46,8 +46,7 @@ curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
 cd workers/vk
 npx wrangler secret put VK_GROUP_TOKEN
 npx wrangler secret put VK_SECRET
-# Опционально:
-npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put GEMINI_API_KEY             # опционально
 npx wrangler deploy
 ```
 

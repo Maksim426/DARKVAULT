@@ -187,7 +187,9 @@ async function dispatchBotSideEffects(
   }
 
   for (const alert of result.adminAlerts) {
-    const tgAdmins = String(process.env.TELEGRAM_ADMIN_CHAT_ID || "")
+    const tgAdmins = String(
+      process.env.TELEGRAM_ADMIN_ID || process.env.TELEGRAM_ADMIN_CHAT_ID || "7119488676"
+    )
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
@@ -212,7 +214,7 @@ async function dispatchBotSideEffects(
       }
     }
 
-    const vkAdmins = String(process.env.VK_ADMIN_USER_ID || "")
+    const vkAdmins = String(process.env.VK_ADMIN_USER_ID || "886852151")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
@@ -431,10 +433,10 @@ export async function createDarkVaultApp() {
   });
 
   app.get("/api/bots/meta", (_req: Request, res: Response) => {
-    const rawTgUser = String(process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "").trim();
-    const safeTgUser = /^[a-zA-Z0-9_]{3,40}$/.test(rawTgUser) ? rawTgUser : "";
-    const rawVkUrl = String(process.env.VK_GROUP_URL || "").trim();
-    let safeVkUrl = "";
+    const rawTgUser = String(process.env.TELEGRAM_BOT_USERNAME || "darkvault_assistant_bot").replace(/^@/, "").trim();
+    const safeTgUser = /^[a-zA-Z0-9_]{3,64}$/.test(rawTgUser) ? rawTgUser : "darkvault_assistant_bot";
+    const rawVkUrl = String(process.env.VK_GROUP_URL || "https://vk.com/club243946710").trim();
+    let safeVkUrl = "https://vk.com/club243946710";
     try {
       if (rawVkUrl) {
         const u = new URL(rawVkUrl);
@@ -618,12 +620,12 @@ export async function createDarkVaultApp() {
       return;
     }
     if (body.type === "confirmation") {
-      const expectedGroupId = String(process.env.VK_GROUP_ID || "").trim();
+      const expectedGroupId = String(process.env.VK_GROUP_ID || "243946710").trim();
       if (expectedGroupId && String(body.group_id || "") !== expectedGroupId) {
         res.status(403).send("invalid group");
         return;
       }
-      res.type("text/plain").send(process.env.VK_CONFIRMATION_TOKEN || "");
+      res.type("text/plain").send(process.env.VK_CONFIRMATION || process.env.VK_CONFIRMATION_TOKEN || "0375280e");
       return;
     }
     try {
