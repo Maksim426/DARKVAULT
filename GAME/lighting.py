@@ -228,8 +228,8 @@ class LightingSystem:
             ref = target_surf if target_surf is not None else (pygame.display.get_surface() if pygame.display.get_init() else None)
             if ref is not None:
                 self.light_buf = self.light_buf.convert(ref)
-                self.shadow_buf = self.shadow_buf.convert_alpha(ref)
-                self._shadow_scaled_buf = self._shadow_scaled_buf.convert_alpha(ref)
+                self.shadow_buf = self.shadow_buf.convert(ref)
+                self._shadow_scaled_buf = self._shadow_scaled_buf.convert(ref)
                 self._scaled_light = self._scaled_light.convert(ref)
                 self._display_converted = True
         except Exception:
