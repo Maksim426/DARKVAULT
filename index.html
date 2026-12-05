@@ -871,7 +871,6 @@
         <button type="button" role="tab" id="tab-btn-my" class="tab-btn" aria-selected="false" aria-controls="panel-my">Анкеты модов (0)</button>
         <button type="button" role="tab" id="tab-btn-approved" class="tab-btn" aria-selected="false" aria-controls="panel-approved">Каталог для игры (0)</button>
         <button type="button" role="tab" id="tab-btn-bots" class="tab-btn" aria-selected="false" aria-controls="panel-bots">Боты (ТГ · ВК) &amp; Поддержка</button>
-        <button type="button" role="tab" id="tab-btn-demo" class="tab-btn" aria-selected="false" aria-controls="panel-demo">▶ Веб-демо</button>
       </div>
 
       <div id="panel-editor" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-editor">
@@ -976,42 +975,6 @@
             <button type="button" class="btn btn-secondary btn-sm" data-cmd="/mods">Каталог модов</button>
             <button type="button" class="btn btn-secondary btn-sm" data-cmd="/publish">Опубликовать мод</button>
             <button type="button" class="btn btn-secondary btn-sm" data-cmd="Баг или идея">Баг или идея</button>
-          </div>
-        </div>
-      </div>
-
-      <div id="panel-demo" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-demo" hidden>
-        <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-            <div>
-              <h2 style="margin:0;">DARKVAULT — Веб-демо (без скачивания)</h2>
-              <p class="meta" style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
-                Управление: <code>WASD</code> — движение · <code>Стрелки</code> или <code>ЛКМ</code> — выстрел · <code>Shift</code> — рывок · <code>G</code> — разговор / терминал / Затмение · <code>R</code> — заново
-              </p>
-            </div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <button type="button" id="btn-demo-restart" class="btn btn-secondary btn-sm">Заново [R]</button>
-              <button type="button" id="btn-demo-interact" class="btn btn-secondary btn-sm">Действие [G]</button>
-              <button type="button" id="btn-demo-nova" class="btn btn-primary btn-sm">Затмение</button>
-              <button type="button" id="btn-demo-mute" class="btn btn-secondary btn-sm">Звук: ВКЛ</button>
-            </div>
-          </div>
-          <div style="position:relative; width:100%; background:#050505; border:1px solid #2b2b2b; border-radius:8px; overflow:hidden;">
-            <canvas id="dv-demo-canvas" width="960" height="540" style="display:block; width:100%; height:auto; aspect-ratio:16/9; cursor:crosshair; touch-action:none;"></canvas>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-            <span id="dv-demo-status" class="meta" style="font-size:12.5px;">Комната 1/3 · Нажмите на поле, чтобы включить звук и начать.</span>
-            <div id="dv-demo-touch-pad" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;" aria-label="Сенсорное управление демо">
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-move="0,-1" aria-label="Вверх">▲</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-move="-1,0" aria-label="Влево">◀</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-move="0,1" aria-label="Вниз">▼</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-move="1,0" aria-label="Вправо">▶</button>
-              <span class="meta" style="margin:0 2px;">|</span>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-aim="1,0" aria-label="Огонь вправо">●▶</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-aim="-1,0" aria-label="Огонь влево">◀●</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-aim="0,-1" aria-label="Огонь вверх">▲●</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-demo-aim="0,1" aria-label="Огонь вниз">▼●</button>
-            </div>
           </div>
         </div>
       </div>
@@ -1274,7 +1237,6 @@
       getApprovedCatalogMods,
       buildSubmissionAnketaJson,
     } from "./web_local_moderation.mjs";
-    import { mountDarkVaultDemo } from "./web_demo_game.mjs";
 
     const STORAGE_KEY = "darkvault_mods_web_advanced";
     const SUPPORT_TICKETS_KEY = "darkvault_support_tickets_v1";
@@ -1309,15 +1271,10 @@
     const elTabBtnMy = document.getElementById("tab-btn-my");
     const elTabBtnApproved = document.getElementById("tab-btn-approved");
     const elTabBtnBots = document.getElementById("tab-btn-bots");
-    const elTabBtnDemo = document.getElementById("tab-btn-demo");
     const elPanelEditor = document.getElementById("panel-editor");
     const elPanelMy = document.getElementById("panel-my");
     const elPanelApproved = document.getElementById("panel-approved");
     const elPanelBots = document.getElementById("panel-bots");
-    const elPanelDemo = document.getElementById("panel-demo");
-    const elDemoCanvas = document.getElementById("dv-demo-canvas");
-    const elDemoStatus = document.getElementById("dv-demo-status");
-    let demoInstance = null;
     const elMyList = document.getElementById("my-submissions-list");
     const elApprovedList = document.getElementById("approved-mods-list");
     const elApprovedSearch = document.getElementById("approved-search-input");
@@ -1525,28 +1482,18 @@
       elTabBtnApproved.textContent = `Каталог для игры (${approvedMods.length})`;
     }
 
-    function ensureDemoMounted() {
-      if (demoInstance || !elDemoCanvas) return demoInstance;
-      demoInstance = mountDarkVaultDemo(elDemoCanvas, { statusEl: elDemoStatus });
-      return demoInstance;
-    }
-
     function setActiveTab(tab) {
-      activeTab = ["editor", "my", "approved", "bots", "demo"].includes(tab) ? tab : "editor";
+      activeTab = ["editor", "my", "approved", "bots"].includes(tab) ? tab : "editor";
       const map = [
         ["editor", elTabBtnEditor, elPanelEditor],
         ["my", elTabBtnMy, elPanelMy],
         ["approved", elTabBtnApproved, elPanelApproved],
         ["bots", elTabBtnBots, elPanelBots],
-        ["demo", elTabBtnDemo, elPanelDemo],
       ];
       for (const [id, btn, panel] of map) {
         const selected = id === activeTab;
         if (btn) btn.setAttribute("aria-selected", selected ? "true" : "false");
         if (panel) panel.hidden = !selected;
-      }
-      if (activeTab === "demo") {
-        ensureDemoMounted();
       }
     }
 
@@ -2026,38 +1973,6 @@
     elTabBtnMy.addEventListener("click", () => setActiveTab("my"));
     elTabBtnApproved.addEventListener("click", () => setActiveTab("approved"));
     elTabBtnBots.addEventListener("click", () => setActiveTab("bots"));
-    if (elTabBtnDemo) elTabBtnDemo.addEventListener("click", () => setActiveTab("demo"));
-    const elDemoRestart = document.getElementById("btn-demo-restart");
-    const elDemoInteract = document.getElementById("btn-demo-interact");
-    const elDemoNova = document.getElementById("btn-demo-nova");
-    const elDemoMute = document.getElementById("btn-demo-mute");
-    if (elDemoRestart) elDemoRestart.addEventListener("click", () => ensureDemoMounted()?.restart());
-    if (elDemoInteract) elDemoInteract.addEventListener("click", () => ensureDemoMounted()?.interact());
-    if (elDemoNova) elDemoNova.addEventListener("click", () => ensureDemoMounted()?.triggerNova());
-    if (elDemoMute) {
-      elDemoMute.addEventListener("click", () => {
-        const muted = ensureDemoMounted()?.toggleMute();
-        elDemoMute.textContent = muted ? "Звук: ВЫКЛ" : "Звук: ВКЛ";
-      });
-    }
-    for (const btn of document.querySelectorAll("[data-demo-move]")) {
-      const [mx, my] = btn.getAttribute("data-demo-move").split(",").map(Number);
-      const start = (e) => { e.preventDefault(); ensureDemoMounted()?.setTouchMove(mx, my); };
-      const stop = () => demoInstance?.setTouchMove(0, 0);
-      btn.addEventListener("pointerdown", start);
-      btn.addEventListener("pointerup", stop);
-      btn.addEventListener("pointerleave", stop);
-      btn.addEventListener("pointercancel", stop);
-    }
-    for (const btn of document.querySelectorAll("[data-demo-aim]")) {
-      const [ax, ay] = btn.getAttribute("data-demo-aim").split(",").map(Number);
-      const start = (e) => { e.preventDefault(); ensureDemoMounted()?.setTouchAim(ax, ay); };
-      const stop = () => demoInstance?.setTouchAim(0, 0);
-      btn.addEventListener("pointerdown", start);
-      btn.addEventListener("pointerup", stop);
-      btn.addEventListener("pointerleave", stop);
-      btn.addEventListener("pointercancel", stop);
-    }
     elApprovedSearch.addEventListener("input", renderApprovedMods);
 
     async function lookupSupportTicket(ticketId) {
