@@ -2175,9 +2175,7 @@ class Room:
             draw_aa_circle(surf, (78, 78, 78), tx, ty, 8)
             draw_aa_circle(surf, (148, 148, 148), tx, ty, 4)
 
-        if pygame.display.get_init() and pygame.display.get_surface() is not None:
-            surf = surf.convert()
-        self._baked_bg = surf
+        self._baked_bg = _finalize_surf(surf)
 
     def release_baked_bg(self):
         self._baked_bg = None

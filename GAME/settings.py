@@ -1269,6 +1269,110 @@ def gray(col):
     return (g, g, g)
 
 
+def _has_per_pixel_alpha(surf):
+    if surf is None:
+        return False
+    try:
+        srcalpha = getattr(pygame, "SRCALPHA", 0)
+        if srcalpha and (surf.get_flags() & srcalpha):
+            return True
+    except Exception:
+        pass
+    try:
+        masks = surf.get_masks()
+        if masks and len(masks) >= 4 and masks[3] != 0:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def can_scale_into(src, dst, target_size):
+    """Return True only when pygame.transform.scale/smoothscale(src, size, dst) is format-safe."""
+    if src is None or dst is None:
+        return False
+    try:
+        if dst.get_size() != tuple(target_size):
+            return False
+        if dst.get_bitsize() != src.get_bitsize():
+            return False
+        srcalpha = getattr(pygame, "SRCALPHA", 0)
+        if srcalpha and ((dst.get_flags() & srcalpha) != (src.get_flags() & srcalpha)):
+            return False
+        if hasattr(src, "get_masks") and hasattr(dst, "get_masks"):
+            if tuple(src.get_masks()) != tuple(dst.get_masks()):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def make_opaque_surface(size, ref=None):
+    """Create a fast opaque RGB surface without per-pixel alpha (safe on Linux Wayland ARGB8888)."""
+    w = max(1, int(size[0]))
+    h = max(1, int(size[1]))
+    if ref is None and pygame.display.get_init():
+        try:
+            ref = pygame.display.get_surface()
+        except Exception:
+            ref = None
+    if ref is not None and not _has_per_pixel_alpha(ref):
+        try:
+            s = pygame.Surface((w, h)).convert(ref)
+            if not _has_per_pixel_alpha(s):
+                s.set_alpha(None)
+                return s
+        except Exception:
+            pass
+    try:
+        # 32-bit XRGB (amask=0): fast word-aligned blits, zero alpha-channel corruption on BLEND_MULT
+        s = pygame.Surface((w, h), 0, 32, (0x00FF0000, 0x0000FF00, 0x000000FF, 0))
+        s.set_alpha(None)
+        return s
+    except Exception:
+        pass
+    try:
+        s = pygame.Surface((w, h), 0, 24)
+        s.set_alpha(None)
+        return s
+    except Exception:
+        s = pygame.Surface((w, h))
+        try:
+            s.set_alpha(None)
+        except Exception:
+            pass
+        return s
+
+
+def to_opaque_surface(surf, ref=None):
+    """Convert an existing surface into an opaque RGB surface without per-pixel alpha."""
+    if surf is None:
+        return None
+    if ref is None and pygame.display.get_init():
+        try:
+            ref = pygame.display.get_surface()
+        except Exception:
+            ref = None
+    if ref is not None and not _has_per_pixel_alpha(ref):
+        try:
+            conv = surf.convert(ref)
+            if not _has_per_pixel_alpha(conv):
+                conv.set_alpha(None)
+                return conv
+        except Exception:
+            pass
+    if not _has_per_pixel_alpha(surf):
+        try:
+            surf.set_alpha(None)
+        except Exception:
+            pass
+        return surf
+    out = make_opaque_surface(surf.get_size(), ref=ref)
+    out.fill((0, 0, 0))
+    out.blit(surf, (0, 0))
+    return out
+
+
 def _finalize_alpha_surf(surf):
     if pygame.display.get_init() and pygame.display.get_surface() is not None:
         return surf.convert_alpha()
@@ -1276,9 +1380,7 @@ def _finalize_alpha_surf(surf):
 
 
 def _finalize_surf(surf):
-    if pygame.display.get_init() and pygame.display.get_surface() is not None:
-        return surf.convert()
-    return surf
+    return to_opaque_surface(surf)
 
 
 def _rgba_from_bytes(buf, w, h):
@@ -1517,10 +1619,7 @@ def get_bloom_surf(radius, peak_lum=28):
                         buf[off + 3] = 255
     raw_surf = _rgba_from_bytes(buf, gs, gs)
     scaled = pil_lanczos_blur(raw_surf, size, size, blur_radius=1.6)
-    if pygame.display.get_init() and pygame.display.get_surface() is not None:
-        out = pygame.Surface((size, size)).convert()
-    else:
-        out = pygame.Surface((size, size))
+    out = make_opaque_surface((size, size))
     out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
     _BLOOM_CACHE[key] = out
@@ -1638,10 +1737,7 @@ def get_radial_light_surf(radius, peak_lum=235):
                     buf[row_bot + rx + 3] = 255
     raw_surf = _rgba_from_bytes(buf, gs, gs)
     scaled = pil_lanczos_blur(raw_surf, ir * 2, ir * 2, blur_radius=1.4)
-    if pygame.display.get_init() and pygame.display.get_surface() is not None:
-        out = pygame.Surface((ir * 2, ir * 2)).convert()
-    else:
-        out = pygame.Surface((ir * 2, ir * 2))
+    out = make_opaque_surface((ir * 2, ir * 2))
     out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
     _RADIAL_LIGHT_CACHE[key] = out
@@ -1882,11 +1978,11 @@ def prewarm_common_render_caches(view_w=None, light_w=None, light_h=None):
     android = is_android()
 
     if cfg.get("vignette", True):
-        for v_str in ((112,) if android else (96, 128)):
+        for v_str in ((80,) if android else (80, 96)):
             get_vignette_surf(lw, lh, v_str)
 
-    base_radii = (118.0, 180.0, 230.0, 332.0) if android else (118.0, 160.0, 198.0, 230.0, 332.0)
-    base_lums = (80, 144, 208) if android else (64, 112, 160, 208)
+    base_radii = (118.0, 180.0, 230.0, 348.0, 460.0) if android else (118.0, 180.0, 198.0, 266.0, 348.0, 460.0)
+    base_lums = (80, 144, 208) if android else (64, 96, 144, 208)
     for rad in base_radii:
         lr = max(10, int(round(rad * sx)))
         for lum in base_lums:

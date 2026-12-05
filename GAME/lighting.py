@@ -8,6 +8,40 @@ _LOCAL_BLOOM_CACHE = {}
 _LOCAL_VIGNETTE_CACHE = {}
 
 
+def _blend_mult_flag():
+    return getattr(pygame, "BLEND_RGB_MULT", getattr(pygame, "BLEND_MULT", 0))
+
+
+def _blend_add_flag():
+    return getattr(pygame, "BLEND_RGB_ADD", getattr(pygame, "BLEND_ADD", 0))
+
+
+def _make_opaque(size, ref=None):
+    fn = getattr(_settings, "make_opaque_surface", None)
+    if fn is not None:
+        return fn(size, ref=ref)
+    s = pygame.Surface((max(1, int(size[0])), max(1, int(size[1]))))
+    try:
+        s.set_alpha(None)
+    except Exception:
+        pass
+    return s
+
+
+def _to_opaque(surf, ref=None):
+    fn = getattr(_settings, "to_opaque_surface", None)
+    if fn is not None:
+        return fn(surf, ref=ref)
+    return surf
+
+
+def _can_scale_into(src, dst, size):
+    fn = getattr(_settings, "can_scale_into", None)
+    if fn is not None:
+        return fn(src, dst, size)
+    return dst is not None and dst.get_size() == tuple(size) and dst.get_bitsize() == src.get_bitsize()
+
+
 def _radial_light_surf(radius, peak_lum=235):
     fn = getattr(_settings, "get_radial_light_surf", None)
     if fn is not None:
@@ -44,9 +78,7 @@ def _radial_light_surf(radius, peak_lum=235):
     else:
         raw_surf = pygame.image.fromstring(bytes(buf), (gs, gs), "RGBA")
     scaled = pygame.transform.smoothscale(raw_surf, (ir * 2, ir * 2))
-    out = pygame.Surface((ir * 2, ir * 2))
-    if pygame.display.get_init() and pygame.display.get_surface() is not None:
-        out = out.convert()
+    out = _make_opaque((ir * 2, ir * 2))
     out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
     _LOCAL_RADIAL_CACHE[key] = out
@@ -89,9 +121,7 @@ def _bloom_light_surf(radius, peak_lum=26):
     else:
         raw_surf = pygame.image.fromstring(bytes(buf), (gs, gs), "RGBA")
     scaled = pygame.transform.smoothscale(raw_surf, (ir * 2, ir * 2))
-    out = pygame.Surface((ir * 2, ir * 2))
-    if pygame.display.get_init() and pygame.display.get_surface() is not None:
-        out = out.convert()
+    out = _make_opaque((ir * 2, ir * 2))
     out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
     _LOCAL_BLOOM_CACHE[key] = out
@@ -143,13 +173,13 @@ class LightingSystem:
         self.lh = int(cfg["light_h"])
         self.sx = self.lw / float(self.width)
         self.sy = self.lh / float(self.height)
-        self.light_buf = pygame.Surface((self.lw, self.lh))
+        self.light_buf = _make_opaque((self.lw, self.lh))
         spw, sph = self._desired_shadow_size(cfg)
         self.shadow_px_w = spw
         self.shadow_px_h = sph
-        self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h))
-        self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh))
-        self._scaled_light = pygame.Surface((self.width, self.height))
+        self.shadow_buf = _make_opaque((self.shadow_px_w, self.shadow_px_h))
+        self._shadow_scaled_buf = _make_opaque((self.lw, self.lh))
+        self._scaled_light = _make_opaque((self.width, self.height))
         self._display_converted = False
         self._last_buf_sig = None
         self._last_cfg = cfg
@@ -187,14 +217,14 @@ class LightingSystem:
             self.lh = nh
             self.sx = self.lw / float(self.width)
             self.sy = self.lh / float(self.height)
-            self.light_buf = pygame.Surface((self.lw, self.lh))
-            self._shadow_scaled_buf = pygame.Surface((self.lw, self.lh))
+            self.light_buf = _make_opaque((self.lw, self.lh))
+            self._shadow_scaled_buf = _make_opaque((self.lw, self.lh))
             self._display_converted = False
             self._silhouette_cache.clear()
         if spw != self.shadow_px_w or sph != self.shadow_px_h:
             self.shadow_px_w = spw
             self.shadow_px_h = sph
-            self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h))
+            self.shadow_buf = _make_opaque((self.shadow_px_w, self.shadow_px_h))
             self._display_converted = False
             self._silhouette_cache.clear()
         return cfg
@@ -211,8 +241,8 @@ class LightingSystem:
         spw, sph = self._desired_shadow_size()
         self.shadow_px_w = spw
         self.shadow_px_h = sph
-        self.shadow_buf = pygame.Surface((self.shadow_px_w, self.shadow_px_h))
-        self._scaled_light = pygame.Surface((self.width, self.height))
+        self.shadow_buf = _make_opaque((self.shadow_px_w, self.shadow_px_h))
+        self._scaled_light = _make_opaque((self.width, self.height))
         self.reset_display_formats()
         self._silhouette_cache.clear()
 
@@ -226,10 +256,10 @@ class LightingSystem:
         try:
             ref = target_surf if target_surf is not None else (pygame.display.get_surface() if pygame.display.get_init() else None)
             if ref is not None:
-                self.light_buf = self.light_buf.convert(ref)
-                self.shadow_buf = self.shadow_buf.convert(ref)
-                self._shadow_scaled_buf = self._shadow_scaled_buf.convert(ref)
-                self._scaled_light = self._scaled_light.convert(ref)
+                self.light_buf = _to_opaque(self.light_buf, ref=ref)
+                self.shadow_buf = _to_opaque(self.shadow_buf, ref=ref)
+                self._shadow_scaled_buf = _to_opaque(self._shadow_scaled_buf, ref=ref)
+                self._scaled_light = _to_opaque(self._scaled_light, ref=ref)
                 self._display_converted = True
         except Exception:
             self._display_converted = False
@@ -240,7 +270,7 @@ class LightingSystem:
         self.light_buf.blit(
             lsurf,
             (int(round(x * self.sx - lr)), int(round(y * self.sy - lr))),
-            special_flags=pygame.BLEND_ADD,
+            special_flags=_blend_add_flag(),
         )
 
     @staticmethod
@@ -584,30 +614,32 @@ class LightingSystem:
         if not pen_batch:
             return
 
+        min_dark = 96 if inten >= 0.7 else 156
         self.shadow_buf.fill((255, 255, 255))
         for alpha, poly in tail_batch:
-            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
             pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in pen_batch:
-            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
             pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in mid_batch:
-            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
             pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in umb_batch:
-            dark = clamp(255 - int(alpha * 1.6), 0, 255)
+            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
             pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
 
+        mult_flag = _blend_mult_flag()
         scale_fn = pygame.transform.smoothscale if self._is_ultra_pc() else pygame.transform.scale
-        if self._shadow_scaled_buf.get_size() == (self.lw, self.lh) and self._shadow_scaled_buf.get_bitsize() == self.shadow_buf.get_bitsize():
+        if _can_scale_into(self.shadow_buf, self._shadow_scaled_buf, (self.lw, self.lh)):
             try:
                 scale_fn(self.shadow_buf, (self.lw, self.lh), self._shadow_scaled_buf)
-                self.light_buf.blit(self._shadow_scaled_buf, (0, 0), special_flags=pygame.BLEND_MULT)
+                self.light_buf.blit(self._shadow_scaled_buf, (0, 0), special_flags=mult_flag)
                 return
             except Exception:
                 pass
         scaled_sh = scale_fn(self.shadow_buf, (self.lw, self.lh))
-        self.light_buf.blit(scaled_sh, (0, 0), special_flags=pygame.BLEND_MULT)
+        self.light_buf.blit(scaled_sh, (0, 0), special_flags=mult_flag)
 
     def render(
         self,
@@ -621,13 +653,16 @@ class LightingSystem:
         extra_lights=None,
         preview_mode=False,
     ):
+        sw, sh = screen.get_size()
+        if sw != self.width or sh != self.height:
+            self.resize(sw, sh)
         cfg = self._sync_quality_buffers()
         self._ensure_display_formats(screen)
         fuel = clamp(lantern_fuel, 0.14, 1.75)
-        base_amb = room.theme.get("ambient", 0.46)
-        amb = int(clamp(round(255 * base_amb * (0.56 + 0.44 * min(1.0, fuel))), 62, 176))
+        base_amb = room.theme.get("ambient", 0.48)
+        amb = int(clamp(round(255 * base_amb * (0.64 + 0.36 * min(1.0, fuel))), 82, 188))
         if not cfg.get("vignette", True):
-            amb = min(196, amb + 24)
+            amb = min(204, amb + 20)
         self.light_buf.fill((amb, amb, amb))
 
         q_t = int(time_acc * 0.5) * 2.0
@@ -713,11 +748,12 @@ class LightingSystem:
                 self._blit_light(lx, ly, max(85.0, lrad * 1.25), int(clamp(lalpha * 0.74, 40, 175)))
 
         if cfg.get("vignette", True):
-            vig_str = int(clamp(124 - 28 * min(1.0, fuel), 68, 140))
+            vig_str = int(clamp(98 - 24 * min(1.0, fuel), 48, 112))
             self.light_buf.blit(_vignette_surf(self.lw, self.lh, vig_str), (0, 0))
 
+        mult_flag = _blend_mult_flag()
         if self.lw == self.width and self.lh == self.height:
-            screen.blit(self.light_buf, (0, 0), special_flags=pygame.BLEND_MULT)
+            screen.blit(self.light_buf, (0, 0), special_flags=mult_flag)
         else:
             use_smooth = self._is_ultra_pc() or (
                 bool(cfg.get("smooth_scale", True))
@@ -725,37 +761,38 @@ class LightingSystem:
                 and self.lw * 2 <= self.width
             )
             scale_fn = pygame.transform.smoothscale if use_smooth else pygame.transform.scale
-            if self._scaled_light.get_bitsize() == self.light_buf.get_bitsize() and self._scaled_light.get_size() == (self.width, self.height):
+            if _can_scale_into(self.light_buf, self._scaled_light, (self.width, self.height)):
                 try:
                     scale_fn(self.light_buf, (self.width, self.height), self._scaled_light)
                 except Exception:
                     self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))
             else:
                 self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))
-            screen.blit(self._scaled_light, (0, 0), special_flags=pygame.BLEND_MULT)
+            screen.blit(self._scaled_light, (0, 0), special_flags=mult_flag)
 
         if cfg.get("bloom", False) and not preview_mode:
             # Premultiplied black-edged RGB Gaussian bloom: preserves rich atmospheric darks without white circles
+            add_flag = _blend_add_flag()
             p_bloom = _bloom_light_surf(74, 18)
             screen.blit(
                 p_bloom,
                 (int(round(focus_x - p_bloom.get_width() * 0.5)), int(round(focus_y - p_bloom.get_height() * 0.5))),
-                special_flags=pygame.BLEND_ADD,
+                special_flags=add_flag,
             )
             t_outer = _bloom_light_surf(56, 26)
             t_core = _bloom_light_surf(24, 20)
             hw_o, hh_o = t_outer.get_width() * 0.5, t_outer.get_height() * 0.5
             hw_c, hh_c = t_core.get_width() * 0.5, t_core.get_height() * 0.5
             for tx, ty in room.torch_positions:
-                screen.blit(t_outer, (int(round(tx - hw_o)), int(round(ty - hh_o))), special_flags=pygame.BLEND_ADD)
-                screen.blit(t_core, (int(round(tx - hw_c)), int(round(ty - hh_c))), special_flags=pygame.BLEND_ADD)
+                screen.blit(t_outer, (int(round(tx - hw_o)), int(round(ty - hh_o))), special_flags=add_flag)
+                screen.blit(t_core, (int(round(tx - hw_c)), int(round(ty - hh_c))), special_flags=add_flag)
             for obs in room.obstacles:
                 if obs.alive and obs.kind == "brazier":
                     bx, by = obs.rect.centerx, obs.rect.centery
-                    screen.blit(t_outer, (int(round(bx - hw_o)), int(round(by - hh_o))), special_flags=pygame.BLEND_ADD)
-                    screen.blit(t_core, (int(round(bx - hw_c)), int(round(by - hh_c))), special_flags=pygame.BLEND_ADD)
+                    screen.blit(t_outer, (int(round(bx - hw_o)), int(round(by - hh_o))), special_flags=add_flag)
+                    screen.blit(t_core, (int(round(bx - hw_c)), int(round(by - hh_c))), special_flags=add_flag)
             m_bloom = _bloom_light_surf(46, 18)
             hw_m, hh_m = m_bloom.get_width() * 0.5, m_bloom.get_height() * 0.5
             for mon in getattr(room, "monoliths", ()):
                 if mon.alive:
-                    screen.blit(m_bloom, (int(round(mon.x - hw_m)), int(round(mon.y - 8 - hh_m))), special_flags=pygame.BLEND_ADD)
+                    screen.blit(m_bloom, (int(round(mon.x - hw_m)), int(round(mon.y - 8 - hh_m))), special_flags=add_flag)

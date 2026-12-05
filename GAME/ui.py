@@ -21,6 +21,7 @@ from settings import (
     get_view_width,
     get_world_offset_x,
     is_phone_layout,
+    make_opaque_surface,
     render_4x_smooth,
     render_text_cached,
 )
@@ -269,10 +270,8 @@ class UI:
             return
         vw = get_view_width()
         if self._fade_surf is None or self._fade_surf.get_width() != vw:
-            surf = pygame.Surface((vw, SCREEN_HEIGHT))
+            surf = make_opaque_surface((vw, SCREEN_HEIGHT))
             surf.fill((4, 4, 4))
-            if pygame.display.get_init() and pygame.display.get_surface() is not None:
-                surf = surf.convert()
             self._fade_surf = surf
         self._fade_surf.set_alpha(a)
         screen.blit(self._fade_surf, (0, 0))

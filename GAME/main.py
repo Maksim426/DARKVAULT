@@ -75,6 +75,7 @@ from settings import (
     append_crash_log,
     apply_safe_boot_settings,
     blit_text_fitted,
+    can_scale_into,
     capture_desktop_bounds,
     clamp,
     clear_boot_marker,
@@ -104,6 +105,7 @@ from settings import (
     is_android,
     is_key_bound_to_any,
     is_phone_layout,
+    make_opaque_surface,
     mark_boot_start,
     normalize_key_code,
     prewarm_common_render_caches,
@@ -114,6 +116,7 @@ from settings import (
     save_user_settings,
     set_keybind,
     set_view_width,
+    to_opaque_surface,
     was_unclean_boot,
 )
 from sound import COMPUTER_TRACKS, consume_recent_sfx, play_sound, stop_computer_audio, update_computer_audio, update_music
@@ -595,12 +598,7 @@ class TitlePreviewSimulator:
         self._render_tick = (self._render_tick + 1) % 1000000
         if use_cache:
             if self._cached_surf is None or self._cached_vw != vw or self._cached_dimmed != bool(menu_dimmed):
-                self._cached_surf = pygame.Surface((vw, SCREEN_HEIGHT))
-                if pygame.display.get_init() and pygame.display.get_surface() is not None:
-                    try:
-                        self._cached_surf = self._cached_surf.convert()
-                    except Exception:
-                        pass
+                self._cached_surf = make_opaque_surface((vw, SCREEN_HEIGHT))
                 self._cached_vw = vw
                 self._cached_dimmed = bool(menu_dimmed)
                 self._dirty = True
@@ -609,12 +607,7 @@ class TitlePreviewSimulator:
                 screen.blit(self._cached_surf, (0, 0))
                 if self.fade_alpha > 1.0:
                     if self._fade_surf is None or self._fade_vw != vw:
-                        self._fade_surf = pygame.Surface((vw, SCREEN_HEIGHT))
-                        if pygame.display.get_init() and pygame.display.get_surface() is not None:
-                            try:
-                                self._fade_surf = self._fade_surf.convert()
-                            except Exception:
-                                pass
+                        self._fade_surf = make_opaque_surface((vw, SCREEN_HEIGHT))
                         self._fade_surf.fill((6, 6, 6))
                         self._fade_vw = vw
                     self._fade_surf.set_alpha(int(clamp(self.fade_alpha, 0, 255)))
@@ -674,17 +667,12 @@ class TitlePreviewSimulator:
 
         if use_cache:
             if menu_dimmed:
-                draw_dst.fill((184, 184, 184), special_flags=pygame.BLEND_MULT)
+                draw_dst.fill((184, 184, 184), special_flags=getattr(pygame, "BLEND_RGB_MULT", pygame.BLEND_MULT))
             screen.blit(self._cached_surf, (0, 0))
 
         if self.fade_alpha > 1.0:
             if self._fade_surf is None or self._fade_vw != vw:
-                self._fade_surf = pygame.Surface((vw, SCREEN_HEIGHT))
-                if pygame.display.get_init() and pygame.display.get_surface() is not None:
-                    try:
-                        self._fade_surf = self._fade_surf.convert()
-                    except Exception:
-                        pass
+                self._fade_surf = make_opaque_surface((vw, SCREEN_HEIGHT))
                 self._fade_surf.fill((6, 6, 6))
                 self._fade_vw = vw
             self._fade_surf.set_alpha(int(clamp(self.fade_alpha, 0, 255)))
@@ -938,14 +926,11 @@ class Game:
                 pass
 
     def _convert_world_surf(self):
-        if getattr(self, "_world_surf", None) is None:
-            self._world_surf = pygame.Surface((BASE_WIDTH, SCREEN_HEIGHT))
         ref = self.display_surf or (pygame.display.get_surface() if pygame.display.get_init() else None)
-        if ref is not None:
-            try:
-                self._world_surf = self._world_surf.convert(ref)
-            except Exception:
-                pass
+        if getattr(self, "_world_surf", None) is None or self._world_surf.get_size() != (BASE_WIDTH, SCREEN_HEIGHT):
+            self._world_surf = make_opaque_surface((BASE_WIDTH, SCREEN_HEIGHT), ref=ref)
+        else:
+            self._world_surf = to_opaque_surface(self._world_surf, ref=ref)
 
     def _sync_view_size(self, dw=0, dh=0):
         res_choice = None if is_android() else get_resolution_choice()
@@ -955,15 +940,9 @@ class Game:
         vw_changed = set_view_width(target_vw)
         ref = self.display_surf or (pygame.display.get_surface() if pygame.display.get_init() else None)
         if self.screen is None or self.screen.get_width() != target_vw or self.screen.get_height() != SCREEN_HEIGHT:
-            self.screen = pygame.Surface((target_vw, SCREEN_HEIGHT))
-        if ref is not None:
-            try:
-                if self.screen.get_bitsize() != ref.get_bitsize():
-                    self.screen = self.screen.convert(ref)
-                else:
-                    self.screen = self.screen.convert()
-            except Exception:
-                pass
+            self.screen = make_opaque_surface((target_vw, SCREEN_HEIGHT), ref=ref)
+        else:
+            self.screen = to_opaque_surface(self.screen, ref=ref)
         if self._menu_dim is None or self._menu_dim.get_width() != target_vw or self._menu_dim.get_height() != SCREEN_HEIGHT:
             self._menu_dim = pygame.Surface((target_vw, SCREEN_HEIGHT), pygame.SRCALPHA)
             self._menu_dim.fill((6, 6, 6, 86))
@@ -1031,10 +1010,7 @@ class Game:
             ry = (dh - rh) // 2
         self._present_rect = pygame.Rect(rx, ry, rw, rh)
         if dw != vw or dh != SCREEN_HEIGHT or rx != 0 or ry != 0:
-            try:
-                self._present_buf = pygame.Surface((rw, rh)).convert(self.display_surf)
-            except Exception:
-                self._present_buf = pygame.Surface((rw, rh))
+            self._present_buf = make_opaque_surface((rw, rh), ref=self.screen)
 
     def _apply_display_mode(self, fullscreen, persist=True):
         if is_android():
@@ -1229,11 +1205,8 @@ class Game:
         use_smooth = (not is_android()) and (GAME_SETTINGS.get("effects_quality", "high") == "ultra") and (pr.w <= 1920)
         scale_fn = pygame.transform.smoothscale if use_smooth else pygame.transform.scale
         if self._present_buf is None or self._present_buf.get_size() != pr.size:
-            try:
-                self._present_buf = pygame.Surface(pr.size).convert(self.screen)
-            except Exception:
-                self._present_buf = pygame.Surface(pr.size)
-        if self._present_buf.get_bitsize() == self.screen.get_bitsize():
+            self._present_buf = make_opaque_surface(pr.size, ref=self.screen)
+        if can_scale_into(self.screen, self._present_buf, (pr.w, pr.h)):
             try:
                 scale_fn(self.screen, (pr.w, pr.h), self._present_buf)
                 self.display_surf.blit(self._present_buf, pr.topleft)
@@ -1619,6 +1592,39 @@ class Game:
             mod_manager.dispatch_player_init(self.player2)
         mod_manager.dispatch_new_floor(self.floor_level, self.player, self.player2)
         mod_manager.dispatch_room_enter(self, self.current_room, self.player)
+        try:
+            scratch = getattr(self, "_world_surf", None) or self.screen
+            if scratch is not None and self.current_room is not None and self.player is not None:
+                self.player.draw(scratch)
+                if getattr(self, "lighting", None) is not None:
+                    ffuel = self.player.lantern_fuel * self.player.lantern_bonus if self.game_mode == "fading_light" else self.player.lantern_bonus
+                    self.lighting.render(
+                        scratch,
+                        self.player.x,
+                        self.player.y,
+                        self.current_room,
+                        time_acc=0.0,
+                        lantern_fuel=ffuel,
+                        aim_dir=self.player.facing,
+                    )
+                if self.screen is not None and getattr(self, "ui", None) is not None:
+                    self.ui.draw_hud(
+                        self.screen,
+                        self.player,
+                        self.rooms,
+                        self.current_coord,
+                        self.current_room,
+                        self.floor_level,
+                        60.0,
+                        GAME_SETTINGS.get("show_fps", False),
+                        game_mode=self.game_mode,
+                        wave_num=self.wave_num,
+                        lantern_fuel=self.player.lantern_fuel,
+                        touch_active=self.touch.is_active(),
+                        p2=self.player2 if self.coop_enabled else None,
+                    )
+        except Exception:
+            pass
 
         if self.game_mode == "chaos_draft":
             self._prepare_chaos_draft()
@@ -1664,10 +1670,24 @@ class Game:
             _emit(0.90)
             scratch = getattr(self, "_world_surf", None) or self.screen
             if scratch is not None and self.current_room is not None:
-                self.current_room.draw(scratch, 0.0, draw_dust=False)
+                self.current_room.draw(scratch, 0.0, draw_dust=True)
                 for cp in (self.player, self.player2):
                     if cp is not None and hasattr(cp, "draw"):
                         cp.draw(scratch)
+                if getattr(self, "lighting", None) is not None:
+                    fp = self.player
+                    fx = fp.x if fp is not None else (PLAYABLE_LEFT + PLAYABLE_RIGHT) * 0.5
+                    fy = fp.y if fp is not None else (PLAYABLE_TOP + PLAYABLE_BOTTOM) * 0.5
+                    ffuel = float(getattr(fp, "lantern_bonus", 1.0)) if fp is not None else 1.0
+                    self.lighting.render(
+                        scratch,
+                        fx,
+                        fy,
+                        self.current_room,
+                        time_acc=0.0,
+                        lantern_fuel=ffuel,
+                        aim_dir=getattr(fp, "facing", (0.0, 1.0)) if fp is not None else (0.0, 1.0),
+                    )
             _emit(1.0)
         except Exception:
             pass
