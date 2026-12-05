@@ -94,8 +94,8 @@ test('filterModsList and sanitizeModFilename behave deterministically', () => {
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].filename, 'abyss_vortex_pack.py');
 
-  assert.equal(sanitizeModFilename('My Cool Mod!', ['my_cool_mod.py']), 'my_cool_mod_2.py');
-  assert.equal(sanitizeModFilename('   ', []), 'custom_mod.py');
+  assert.equal(sanitizeModFilename('My Cool Mod!', ['my_cool_mod.dv']), 'my_cool_mod_2.dv');
+  assert.equal(sanitizeModFilename('   ', []), 'custom_mod.dv');
 });
 
 test('index.html, metadata.json, and LICENSE are valid and consistent', async () => {
@@ -283,8 +283,8 @@ test('index.html has zero Firebase runtime imports and Vite LICENSE middleware i
   assert.ok(viteCfg.includes('configureServer'), 'vite.config.ts should register dev middleware');
   assert.ok(viteCfg.includes('allowedHosts: true'), 'vite.config.ts should allow custom and preview hosts');
 
-  assert.ok(html.includes('tab-btn-bots'), 'index.html should include Bots & Support tab');
-  assert.ok(html.includes('panel-bots'), 'index.html should include Bots & Support panel');
+  assert.ok(html.includes('tab-btn-codex'), 'index.html should include Codex tab');
+  assert.ok(html.includes('tab-btn-chronicle'), 'index.html should include Chronicle tab');
   assert.ok(html.includes('/api/support'), 'index.html should connect support form to /api/support');
   assert.ok(html.includes('buildShareModCode'), 'index.html should build DVMOD share codes');
   assert.ok(html.includes('/raw`'), 'index.html should build raw .py game links');

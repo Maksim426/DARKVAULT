@@ -432,8 +432,17 @@ export function handleIncomingBotUpdate(store, update, env = process.env) {
     }
     if (
       raw.startsWith("/download_info") ||
+      raw.startsWith("/apk") ||
+      raw.startsWith("/exe") ||
+      raw.startsWith("/linux") ||
+      raw.startsWith("/builds") ||
+      raw.startsWith("/releases") ||
       callbackData === "cmd:download_info" ||
       low === "скачать и запуск" ||
+      low === "apk" ||
+      low === "exe" ||
+      low === "linux" ||
+      low === "сборки" ||
       low === "запуск" ||
       low === "управление" ||
       low.includes("как скачать") ||

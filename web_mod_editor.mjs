@@ -675,26 +675,30 @@ def on_room_clear(player, room, api):
 };
 
 export function sanitizeModFilename(rawName, existingFilenames = []) {
-  const cleaned = String(rawName || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\.py$/i, "")
+  const raw = String(rawName || "").trim().toLowerCase();
+  let ext = ".dv";
+  if (raw.endsWith(".dvmod")) ext = ".dvmod";
+  else if (raw.endsWith(".py")) ext = ".py";
+  else if (raw.endsWith(".dv")) ext = ".dv";
+
+  const cleaned = raw
+    .replace(/\.(dv|dvmod|py)$/i, "")
     .replace(/[^a-z0-9_-]+/g, "_")
     .replace(/^_+|_+$/g, "");
   const base = cleaned || "custom_mod";
-  let candidate = `${base}.py`;
+  let candidate = `${base}${ext}`;
   const taken = new Set(existingFilenames.map((f) => String(f).toLowerCase()));
   if (!taken.has(candidate.toLowerCase())) {
     return candidate;
   }
   let idx = 2;
-  while (taken.has(`${base}_${idx}.py`.toLowerCase())) {
+  while (taken.has(`${base}_${idx}${ext}`.toLowerCase())) {
     idx += 1;
   }
-  return `${base}_${idx}.py`;
+  return `${base}_${idx}${ext}`;
 }
 
-export function parseModMetadata(code, fallbackFilename = "custom_mod.py") {
+export function parseModMetadata(code, fallbackFilename = "custom_mod.dv") {
   const src = String(code || "");
   const nameMatch =
     src.match(/MOD_NAME\s*=\s*["']([^"'\n]+)["']/) ||
@@ -703,14 +707,14 @@ export function parseModMetadata(code, fallbackFilename = "custom_mod.py") {
     src.match(/MOD_DESC\s*=\s*["']([^"'\n]+)["']/) ||
     src.match(/["']description["']\s*:\s*["']([^"'\n]+)["']/);
 
-  const fallbackTitle = String(fallbackFilename || "custom_mod.py")
-    .replace(/\.py$/i, "")
+  const fallbackTitle = String(fallbackFilename || "custom_mod.dv")
+    .replace(/\.(dv|dvmod|py)$/i, "")
     .replace(/[_-]+/g, " ")
     .trim();
 
   return {
     title: nameMatch ? nameMatch[1].trim() : fallbackTitle || "Custom Mod",
-    desc: descMatch ? descMatch[1].trim() : "Пользовательский Python-скрипт для DarkVault.",
+    desc: descMatch ? descMatch[1].trim() : "Пользовательский Python-скрипт в файле .dv для DarkVault.",
   };
 }
 

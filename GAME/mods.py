@@ -245,7 +245,7 @@ def _tokenize_python_line(line):
     return tokens
 
 
-MOD_EXTENSIONS = (".dvmod", ".py")
+MOD_EXTENSIONS = (".dv", ".dvmod", ".py")
 
 
 def _is_mod_filename(filename):
@@ -255,6 +255,8 @@ def _is_mod_filename(filename):
 
 def _strip_mod_ext(filename):
     low = str(filename or "").lower()
+    if low.endswith(".dv"):
+        return str(filename)[:-3]
     if low.endswith(".dvmod"):
         return str(filename)[:-6]
     if low.endswith(".py"):
@@ -262,11 +264,11 @@ def _strip_mod_ext(filename):
     return str(filename)
 
 
-def _sanitize_mod_filename(name_hint, prefer_ext=".py"):
+def _sanitize_mod_filename(name_hint, prefer_ext=".dv"):
     raw = os.path.basename(str(name_hint or "").strip())
-    ext = ".dvmod" if raw.lower().endswith(".dvmod") else (".py" if raw.lower().endswith(".py") else prefer_ext)
+    ext = ".dv" if raw.lower().endswith(".dv") else (".dvmod" if raw.lower().endswith(".dvmod") else (".py" if raw.lower().endswith(".py") else prefer_ext))
     if ext not in MOD_EXTENSIONS:
-        ext = ".py"
+        ext = ".dv"
     stem = _strip_mod_ext(raw)
     stem = re.sub(r"[^a-zA-Z0-9_\-]+", "_", stem).strip("_")
     if not stem:
@@ -976,8 +978,8 @@ class ModBrowserScreen:
         try:
             import subprocess
             for cmd in (
-                ["zenity", "--file-selection", "--title=DarkVault Mod (.dvmod / .py)", "--file-filter=DarkVault Mods (*.dvmod *.py) | *.dvmod *.py"],
-                ["kdialog", "--getopenfilename", os.path.expanduser("~"), "*.dvmod *.py|DarkVault Mods"],
+                ["zenity", "--file-selection", "--title=DarkVault Mod (.dv / .dvmod / .py)", "--file-filter=DarkVault Mods (*.dv *.dvmod *.py) | *.dv *.dvmod *.py"],
+                ["kdialog", "--getopenfilename", os.path.expanduser("~"), "*.dv *.dvmod *.py|DarkVault Mods"],
             ):
                 if shutil.which(cmd[0]):
                     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
@@ -997,8 +999,8 @@ class ModBrowserScreen:
             except Exception:
                 pass
             picked = filedialog.askopenfilename(
-                title="DarkVault Mod (.dvmod / .py)",
-                filetypes=[("DarkVault Mod", "*.dvmod *.py"), ("DVMOD", "*.dvmod"), ("Python", "*.py"), ("All files", "*.*")],
+                title="DarkVault Mod (.dv / .dvmod / .py)",
+                filetypes=[("DarkVault Mods", "*.dv *.dvmod *.py"), (".DV", "*.dv"), ("DVMOD", "*.dvmod"), ("Python", "*.py"), ("All files", "*.*")],
             )
             root.destroy()
             return str(picked or "").strip()

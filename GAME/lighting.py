@@ -654,7 +654,9 @@ class LightingSystem:
             dist = math.sqrt(dist_sq)
             atten = clamp(1.0 - dist / shadow_reach, 0.22, 1.0)
             k_mul = kind_scale.get(obs.kind, 1.0)
-            extrude = (44.0 + 68.0 * atten) * psx * 1.28 * k_mul
+            is_mob = _settings.is_android()
+            extrude_mult = 1.85 if not is_mob else 0.75
+            extrude = (44.0 + 68.0 * atten) * psx * extrude_mult * k_mul
             umbra_alpha = int(134 * atten * inten)
             mid_alpha = int(80 * atten * inten)
             penumbra_alpha = int(38 * atten * inten)

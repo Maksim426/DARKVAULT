@@ -264,23 +264,26 @@ function getMainMenuText(firstName = "") {
 
 function getDownloadText() {
   return (
-    `⬇️ СКАЧАТЬ И ЗАПУСК DARKVAULT\n\n` +
+    `СКАЧАТЬ И ЗАПУСК DARKVAULT\n\n` +
+    `Прямые сборки релизов:\n` +
+    `• Android (.APK): https://github.com/Maksim426/DARKVAULT-GAME/releases/latest/download/DarkVault.apk\n` +
+    `• Windows (.EXE): https://github.com/Maksim426/DARKVAULT-GAME/releases/latest/download/DarkVault.exe\n` +
+    `• Linux (AppImage): https://github.com/Maksim426/DARKVAULT-GAME/releases/latest/download/DarkVault-x86_64.AppImage\n` +
+    `• Linux (.deb): https://github.com/Maksim426/DARKVAULT-GAME/releases/latest/download/DarkVault.deb\n` +
+    `• Linux (Tar.gz): https://github.com/Maksim426/DARKVAULT-GAME/releases/latest/download/DarkVault-Linux.tar.gz\n\n` +
     `Официальные площадки:\n` +
     `• itch.io: ${LINKS.itch}\n` +
-    `• Сайт и сборки: ${LINKS.site}\n` +
-    `• Релизы GitHub: ${LINKS.releases}\n\n` +
-    `📱 Android (DarkVault.apk)\n` +
-    `Скачайте DarkVault.apk прямо на телефон и подтвердите установку (при необходимости разрешите установку из неизвестных источников). Распаковка и ПК не нужны.\n\n` +
-    `🪟 Windows (DarkVault.exe)\n` +
-    `Скачайте DarkVault.exe и запустите. Если Windows Defender SmartScreen покажет предупреждение, нажмите «Подробнее» → «Выполнить в любом случае».\n\n` +
-    `🐧 Linux (AppImage / .deb / .tar.gz)\n` +
-    `• AppImage: chmod +x DarkVault-x86_64.AppImage && ./DarkVault-x86_64.AppImage\n` +
-    `• Ubuntu / Debian (.deb): sudo apt install ./DarkVault.deb\n` +
-    `• Архив DarkVault-Linux.tar.gz: распакуйте и выполните:\n` +
+    `• Портал модов: ${LINKS.site}\n` +
+    `• GitHub Releases: ${LINKS.releases}\n\n` +
+    `Android (DarkVault.apk)\n` +
+    `Скачайте DarkVault.apk прямо на телефон и подтвердите установку. Распаковка и ПК не нужны.\n\n` +
+    `Windows (DarkVault.exe)\n` +
+    `Скачайте DarkVault.exe и запустите. Если сработает SmartScreen, нажмите Подробнее -> Выполнить в любом случае.\n\n` +
+    `Linux (AppImage / .deb / .tar.gz)\n` +
     `chmod +x ./DarkVault && ./DarkVault\n\n` +
-    `⌨️ Полезные клавиши в игре:\n` +
+    `Полезные клавиши:\n` +
     `• L — переключение языка (RU / EN)\n` +
-    `• F11 или Alt+Enter — полноэкранный режим`
+    `• F11 / Alt+Enter — полный экран`
   );
 }
 
@@ -542,7 +545,7 @@ function normalizeMenuAction(rawText, callbackData = "") {
   if (low === "/cancel" || low === "отмена" || low === BTN.CANCEL.toLowerCase()) {
     return "cancel";
   }
-  if (text === BTN.DOWNLOAD || low === "/download" || low === "скачать" || low === "скачать и запуск") {
+  if (text === BTN.DOWNLOAD || low === "/download" || low === "/apk" || low === "/exe" || low === "/linux" || low === "/builds" || low === "/releases" || low === "скачать" || low === "скачать и запуск" || low === "apk" || low === "exe") {
     return "download";
   }
   if (text === BTN.SITE_MODS || low === "/mods" || low === "/site" || low === "сайт и моды") {
