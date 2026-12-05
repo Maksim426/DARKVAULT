@@ -288,6 +288,13 @@ test('index.html has zero Firebase runtime imports and Vite LICENSE middleware i
   assert.ok(html.includes('/api/support'), 'index.html should connect support form to /api/support');
   assert.ok(html.includes('buildShareModCode'), 'index.html should build DVMOD share codes');
   assert.ok(html.includes('/raw`'), 'index.html should build raw .py game links');
+  assert.ok(html.includes('id="support-fab"'), 'index.html should include floating circular support button');
+  assert.ok(html.includes('id="support-popover"'), 'index.html should include floating support popover');
+  assert.ok(html.includes('.dvmod'), 'index.html should support .dvmod mod files');
+  assert.ok(html.includes('id="tab-btn-demo"'), 'index.html should include web demo tab');
+  assert.ok(html.includes('id="panel-demo"'), 'index.html should include web demo panel');
+  assert.ok(html.includes('id="dv-demo-canvas"'), 'index.html should include web demo canvas');
+  assert.ok(html.includes('web_demo_game.mjs'), 'index.html should import web_demo_game.mjs');
 });
 
 

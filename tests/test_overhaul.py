@@ -525,7 +525,9 @@ class TestAndroidResolutionAndMobileUI(unittest.TestCase, _IsolatedDataMixin):
 
             game = main_mod.Game()
             self.assertFalse(game.coop_enabled)
-            self.assertEqual(game._menu_coop_rects(), (None, None))
+            coop_rc, lan_rc = game._menu_coop_rects()
+            self.assertIsNone(coop_rc)
+            self.assertIsNotNone(lan_rc)
             game._toggle_coop_setting()
             self.assertFalse(game.coop_enabled)
 

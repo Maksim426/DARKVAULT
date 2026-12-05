@@ -318,6 +318,64 @@ LAYOUT_TEMPLATES = {
         (740, 500, "spike"),
         (340, 460, "rock"),
     ],
+    "cross_vault": [
+        (460, 235, "pillar"),
+        (820, 235, "pillar"),
+        (460, 485, "pillar"),
+        (820, 485, "pillar"),
+        (310, 360, "brazier"),
+        (970, 360, "brazier"),
+        (640, 220, "urn"),
+        (640, 500, "urn"),
+    ],
+    "cloister_ring": [
+        (350, 210, "pillar"),
+        (520, 210, "rock"),
+        (760, 210, "rock"),
+        (930, 210, "pillar"),
+        (350, 510, "pillar"),
+        (520, 510, "rock"),
+        (760, 510, "rock"),
+        (930, 510, "pillar"),
+        (350, 360, "brazier"),
+        (930, 360, "brazier"),
+    ],
+    "twin_alcoves": [
+        (295, 225, "pillar"),
+        (295, 495, "pillar"),
+        (385, 225, "urn"),
+        (385, 495, "urn"),
+        (985, 225, "pillar"),
+        (985, 495, "pillar"),
+        (895, 225, "urn"),
+        (895, 495, "urn"),
+        (535, 300, "pit"),
+        (745, 420, "pit"),
+    ],
+    "sanctum_aisle": [
+        (330, 250, "pillar"),
+        (490, 250, "brazier"),
+        (790, 250, "brazier"),
+        (950, 250, "pillar"),
+        (330, 470, "pillar"),
+        (490, 470, "brazier"),
+        (790, 470, "brazier"),
+        (950, 470, "pillar"),
+        (640, 195, "rock"),
+        (640, 525, "rock"),
+    ],
+    "catacomb_pillars": [
+        (290, 200, "pillar"),
+        (515, 200, "pillar"),
+        (765, 200, "pillar"),
+        (990, 200, "pillar"),
+        (290, 520, "pillar"),
+        (515, 520, "pillar"),
+        (765, 520, "pillar"),
+        (990, 520, "pillar"),
+        (402, 360, "pit"),
+        (878, 360, "pit"),
+    ],
 }
 
 _OBSTACLE_SPRITE_CACHE = {}
@@ -1116,28 +1174,142 @@ def draw_npc_visual(screen, key, x, y, scale=1.0, age=0.0, activated=False):
         return
 
     if key in ("pale_wanderer", "silent_shadow", "ancient_oracle"):
-        hover = math.sin(age * 1.4) * 2.5 * s
+        hover = math.sin(age * 1.35) * 1.8 * s
+        sway = math.sin(age * 0.95) * 1.2 * s
         dy = y + hover
-        gl = get_glow_surf(int(round(34 * s)), 240, 68 if not activated else 36)
-        screen.blit(gl, (int(round(x - gl.get_width() * 0.5)), int(round(dy - 6 * s - gl.get_height() * 0.5))))
+        gl = get_glow_surf(int(round(36 * s)), 240, 66 if not activated else 32)
+        screen.blit(gl, (int(round(x - gl.get_width() * 0.5)), int(round(dy - 8 * s - gl.get_height() * 0.5))))
         if key == "silent_shadow":
-            lum = 44
+            robe_dark, robe_mid, robe_hi, trim_l = 16, 38, 66, 138
+            hood_in, eye_c = 6, (250, 250, 250)
         elif key == "ancient_oracle":
-            lum = 150
+            robe_dark, robe_mid, robe_hi, trim_l = 42, 118, 178, 236
+            hood_in, eye_c = 16, (252, 252, 252)
         else:
-            lum = 216
-        draw_aa_poly(screen, (20, 20, 20), [(x - 14 * s, dy + 16 * s), (x + 14 * s, dy + 16 * s), (x + 9 * s, dy - 4 * s), (x - 9 * s, dy - 4 * s)])
-        draw_aa_poly(screen, (lum, lum, lum), [(x - 11 * s, dy + 14 * s), (x + 11 * s, dy + 14 * s), (x + 7 * s, dy - 2 * s), (x - 7 * s, dy - 2 * s)])
-        head = get_disc_sprite(max(8, int(round(11 * s))), lum, outline_lum=14, hi_lum=248)
-        screen.blit(head, (int(round(x - head.get_width() * 0.5)), int(round(dy - 10 * s - head.get_height() * 0.5))))
+            robe_dark, robe_mid, robe_hi, trim_l = 58, 168, 222, 248
+            hood_in, eye_c = 20, (242, 242, 242)
+
+        # Grounded boots peeking beneath the draped hem
+        if key != "silent_shadow":
+            draw_aa_circle(screen, (24, 24, 24), x - 5.5 * s, y + 17.5 * s, 3.6 * s)
+            draw_aa_circle(screen, (24, 24, 24), x + 5.5 * s, y + 17.5 * s, 3.6 * s)
+            draw_aa_circle(screen, (74, 74, 74), x - 5.8 * s, y + 16.8 * s, 1.8 * s)
+            draw_aa_circle(screen, (74, 74, 74), x + 5.2 * s, y + 16.8 * s, 1.8 * s)
+
+        # Layered billowing outer cloak silhouette with dark ink outline
+        outer_cloak = [
+            (x - 15.5 * s - sway, dy + 17.5 * s),
+            (x - 13.0 * s, dy + 4.0 * s),
+            (x - 11.5 * s, dy - 6.0 * s),
+            (x - 6.0 * s, dy - 10.5 * s),
+            (x + 6.0 * s, dy - 10.5 * s),
+            (x + 11.5 * s, dy - 6.0 * s),
+            (x + 13.0 * s, dy + 4.0 * s),
+            (x + 15.5 * s + sway, dy + 17.5 * s),
+            (x + 6.5 * s, dy + 19.2 * s),
+            (x, dy + 17.8 * s),
+            (x - 6.5 * s, dy + 19.2 * s),
+        ]
+        draw_aa_poly(screen, (12, 12, 12), outer_cloak)
+        inner_cloak = [
+            (x - 13.2 * s - sway * 0.8, dy + 16.0 * s),
+            (x - 10.8 * s, dy + 3.5 * s),
+            (x - 9.4 * s, dy - 5.2 * s),
+            (x, dy - 8.5 * s),
+            (x + 9.4 * s, dy - 5.2 * s),
+            (x + 10.8 * s, dy + 3.5 * s),
+            (x + 13.2 * s + sway * 0.8, dy + 16.0 * s),
+            (x + 5.0 * s, dy + 17.4 * s),
+            (x, dy + 16.2 * s),
+            (x - 5.0 * s, dy + 17.4 * s),
+        ]
+        draw_aa_poly(screen, (robe_mid, robe_mid, robe_mid), inner_cloak)
+
+        # Lit shoulder capelet / mantle & drapery folds
+        mantle = [
+            (x - 12.2 * s, dy - 1.5 * s),
+            (x - 9.5 * s, dy - 8.0 * s),
+            (x, dy - 10.2 * s),
+            (x + 9.5 * s, dy - 8.0 * s),
+            (x + 12.2 * s, dy - 1.5 * s),
+            (x + 5.2 * s, dy + 1.8 * s),
+            (x, dy + 0.4 * s),
+            (x - 5.2 * s, dy + 1.8 * s),
+        ]
+        draw_aa_poly(screen, (robe_hi, robe_hi, robe_hi), mantle)
+        pygame.draw.line(screen, (robe_dark, robe_dark, robe_dark), (int(x - 5.5 * s), int(dy + 1.5 * s)), (int(x - 7.8 * s - sway * 0.5), int(dy + 16.2 * s)), max(1, int(round(1.4 * s))))
+        pygame.draw.line(screen, (robe_dark, robe_dark, robe_dark), (int(x + 5.5 * s), int(dy + 1.5 * s)), (int(x + 7.8 * s + sway * 0.5), int(dy + 16.2 * s)), max(1, int(round(1.4 * s))))
+        pygame.draw.line(screen, (trim_l, trim_l, trim_l), (int(x - 1.0 * s), int(dy + 2.0 * s)), (int(x - 1.2 * s), int(dy + 15.8 * s)), max(1, int(round(1.2 * s))))
+
+        # Woven sash / belt & collar clasp
+        pygame.draw.line(screen, (robe_dark, robe_dark, robe_dark), (int(x - 9.5 * s), int(dy + 4.8 * s)), (int(x + 9.5 * s), int(dy + 4.8 * s)), max(2, int(round(2.4 * s))))
+        draw_aa_circle(screen, (trim_l, trim_l, trim_l), x, dy - 3.0 * s, 2.2 * s)
+        draw_aa_circle(screen, (robe_dark, robe_dark, robe_dark), x, dy - 3.0 * s, 0.9 * s)
+
+        # Deep pointed cowl / hood with shaded face recess
+        hood_outer = [
+            (x - 11.2 * s, dy - 6.5 * s),
+            (x - 9.8 * s, dy - 16.2 * s),
+            (x - 3.5 * s, dy - 22.8 * s),
+            (x + 1.5 * s, dy - 24.0 * s),
+            (x + 7.2 * s, dy - 20.5 * s),
+            (x + 10.6 * s, dy - 13.5 * s),
+            (x + 11.2 * s, dy - 6.5 * s),
+            (x, dy - 4.0 * s),
+        ]
+        draw_aa_poly(screen, (12, 12, 12), hood_outer)
+        hood_inner = [
+            (x - 9.4 * s, dy - 7.4 * s),
+            (x - 8.0 * s, dy - 15.5 * s),
+            (x - 2.6 * s, dy - 20.8 * s),
+            (x + 1.6 * s, dy - 21.8 * s),
+            (x + 6.0 * s, dy - 18.8 * s),
+            (x + 8.9 * s, dy - 13.0 * s),
+            (x + 9.4 * s, dy - 7.4 * s),
+            (x, dy - 5.4 * s),
+        ]
+        draw_aa_poly(screen, (robe_hi, robe_hi, robe_hi), hood_inner)
+        # Shadowed hood cavity
+        cavity = [
+            (x - 6.8 * s, dy - 8.2 * s),
+            (x - 5.8 * s, dy - 15.2 * s),
+            (x, dy - 18.2 * s),
+            (x + 5.8 * s, dy - 15.2 * s),
+            (x + 6.8 * s, dy - 8.2 * s),
+            (x, dy - 6.0 * s),
+        ]
+        draw_aa_poly(screen, (hood_in, hood_in, hood_in), cavity)
+        # Glowing eyes inside the cowl + subtle nose/scarf bridge
+        blink = (math.sin(age * 0.43) > 0.985)
+        eye_r = (0.8 if blink else 1.8) * s
+        draw_aa_circle(screen, eye_c, x - 2.9 * s, dy - 11.8 * s, eye_r)
+        draw_aa_circle(screen, eye_c, x + 2.9 * s, dy - 11.8 * s, eye_r)
+        if key == "ancient_oracle":
+            draw_aa_circle(screen, (255, 255, 255), x, dy - 15.0 * s, 1.3 * s)
+
+        # Signature handheld props
         if key == "pale_wanderer":
-            pygame.draw.line(screen, (220, 220, 220), (int(x + 13 * s), int(dy + 15 * s)), (int(x + 13 * s), int(dy - 18 * s)), max(2, int(round(2 * s))))
-            draw_aa_circle(screen, (248, 248, 248), x + 13 * s, dy - 18 * s, 4 * s)
+            sx = x + 13.8 * s
+            pygame.draw.line(screen, (14, 14, 14), (int(sx), int(dy + 17 * s)), (int(sx), int(dy - 21 * s)), max(3, int(round(3.6 * s))))
+            pygame.draw.line(screen, (212, 212, 212), (int(sx), int(dy + 16 * s)), (int(sx), int(dy - 20 * s)), max(1, int(round(1.8 * s))))
+            # Hanging iron lantern at top of staff
+            pygame.draw.line(screen, (212, 212, 212), (int(sx), int(dy - 20 * s)), (int(sx + 5.5 * s), int(dy - 17 * s)), max(1, int(round(1.4 * s))))
+            lx_p, ly_p = sx + 5.5 * s, dy - 12.5 * s
+            l_gl = get_glow_surf(max(8, int(round(16 * s))), 248, 92 if not activated else 40)
+            screen.blit(l_gl, (int(lx_p - l_gl.get_width() * 0.5), int(ly_p - l_gl.get_height() * 0.5)))
+            pygame.draw.rect(screen, (20, 20, 20), (int(lx_p - 3.5 * s), int(ly_p - 4.2 * s), max(4, int(round(7 * s))), max(5, int(round(8.4 * s)))), border_radius=2)
+            draw_aa_circle(screen, (252, 252, 252), lx_p, ly_p, 2.2 * s)
         elif key == "ancient_oracle":
-            draw_aa_ring(screen, (242, 242, 242), x, dy - 12 * s, int(round(16 * s)), max(1, int(round(s))))
-        eye_c = (248, 248, 248) if lum < 100 else (18, 18, 18)
-        draw_aa_circle(screen, eye_c, x - 4 * s, dy - 10 * s, 2 * s)
-        draw_aa_circle(screen, eye_c, x + 4 * s, dy - 10 * s, 2 * s)
+            draw_aa_ring(screen, (238, 238, 238), x, dy - 14.5 * s, int(round(15.5 * s)), max(1, int(round(1.3 * s))))
+            for ri in range(4):
+                ang = age * 0.6 + ri * (math.pi * 0.5)
+                draw_aa_circle(screen, (250, 250, 250), x + math.cos(ang) * 15.5 * s, dy - 14.5 * s + math.sin(ang) * 15.5 * s, 1.5 * s)
+        elif key == "silent_shadow":
+            # Whispering curved obsidian dagger / wisps
+            for wi in (-1, 1):
+                wx = x + wi * (12.5 * s + math.sin(age * 2.2 + wi) * 2.0 * s)
+                wy = dy + 4.0 * s + math.cos(age * 1.9 + wi) * 3.0 * s
+                draw_aa_circle(screen, (218, 218, 218), wx, wy, 1.6 * s)
         return
 
     if key in BEGGAR_TYPES:
@@ -1235,6 +1407,7 @@ class MysticalNPC:
         self.radius = 22.0
         self.alive = True
         self.used = False
+        self.talked = False
         self.age = random.uniform(0.0, 6.28)
         self.cooldown = 0.0
 
@@ -1248,9 +1421,27 @@ class MysticalNPC:
             return None
         return (self.x, self.y - 8, 108, 150)
 
+    def get_greeting(self):
+        en = GAME_SETTINGS.get("language", "ru") == "en"
+        if self.kind == "pale_wanderer":
+            if en:
+                return ("PALE WANDERER", "«Few still carry a lantern this deep. Speak again to take my flame.»")
+            return ("БЛЕДНЫЙ СТРАННИК", "«Немногие доходят сюда со светом. Поговори ещё раз — поделюсь пламенем.»")
+        if self.kind == "silent_shadow":
+            if en:
+                return ("SILENT SHADOW", "«Two coins or a drop of warmth... Touch again to strike our pact.»")
+            return ("МОЛЧАЛИВАЯ ТЕНЬ", "«Две монеты или капля тепла... Подойди снова, чтобы заключить сделку.»")
+        if en:
+            return ("ANCIENT ORACLE", "«The stone remembers every step. Speak again and I will unveil the floor.»")
+        return ("ДРЕВНИЙ ОРАКУЛ", "«Камень помнит каждый шаг. Поговори снова — открою тайные пути.»")
+
     def interact(self, player, room):
         if not self.alive or self.used or self.cooldown > 0:
             return None
+        if not self.talked:
+            self.talked = True
+            self.cooldown = 28.0
+            return self.get_greeting()
         self.cooldown = 36.0
         en = GAME_SETTINGS.get("language", "ru") == "en"
         if self.kind == "pale_wanderer":
@@ -1262,7 +1453,11 @@ class MysticalNPC:
             return ("БЛЕДНЫЙ СТРАННИК", "Пусть его фонарь осветит вам шаг. (+Душа и Пламя)")
         if self.kind == "silent_shadow":
             if player.coins < 2 and player.hp <= 2:
-                return None
+                return (
+                    ("SILENT SHADOW", "«You have nothing left to offer...»")
+                    if en
+                    else ("МОЛЧАЛИВАЯ ТЕНЬ", "«Тебе нечего предложить в обмен...»")
+                )
             if player.coins >= 2:
                 player.coins -= 2
             else:
@@ -1290,9 +1485,21 @@ class MysticalNPC:
     def draw(self, screen):
         if not self.alive:
             return
-        sh = get_shadow_surf(42, 16, 120)
-        screen.blit(sh, (int(round(self.x - sh.get_width() * 0.5)), int(round(self.y + 18 - sh.get_height() * 0.5))))
+        sh = get_shadow_surf(38, 14, 114)
+        screen.blit(sh, (int(round(self.x - sh.get_width() * 0.5)), int(round(self.y + 16 - sh.get_height() * 0.5))))
         draw_npc_visual(screen, self.kind, self.x, self.y, scale=1.0, age=self.age, activated=self.used)
+        # Subtle floating dialogue indicator above NPC until gift is claimed
+        if not self.used:
+            by = int(self.y - 31 + math.sin(self.age * 2.2) * 2.0)
+            bx = int(self.x)
+            pygame.draw.rect(screen, (18, 18, 18), (bx - 10, by - 7, 20, 12), border_radius=4)
+            pygame.draw.rect(screen, (236, 236, 236) if self.talked else (178, 178, 178), (bx - 10, by - 7, 20, 12), 1, border_radius=4)
+            pygame.draw.polygon(screen, (18, 18, 18), [(bx - 2, by + 5), (bx + 2, by + 5), (bx, by + 8)])
+            if self.talked:
+                draw_aa_circle(screen, (250, 250, 250), bx, by - 1, 2.0)
+            else:
+                for dx in (-4, 0, 4):
+                    draw_aa_circle(screen, (224, 224, 224), bx + dx, by - 1, 1.1)
 
 
 class Beggar:
@@ -1897,13 +2104,13 @@ class Room:
                         pts.append((x + self.rng.randint(-16, 16), y, self.rng.choice(["pillar", theme_obs[0]])))
             pts.append((cx + self.rng.choice([-190, 190]), cy, "brazier"))
         elif pattern == "chasm_islands":
-            pit_x = self.rng.sample([320, 420, 860, 960], 2)
+            pit_x = self.rng.sample([310, 460, 820, 960], 2)
             for x in pit_x:
-                base_y = self.rng.choice([210, 250, 430, 470])
-                for step in range(self.rng.randint(2, 3)):
-                    pts.append((x + step * 54, base_y, "pit"))
+                base_y = self.rng.choice([210, 260, 430, 480])
+                for step in range(self.rng.randint(1, 2)):
+                    pts.append((x + step * 76, base_y, "pit"))
             for _ in range(self.rng.randint(2, 4)):
-                pts.append((self.rng.randrange(PLAYABLE_LEFT + 140, PLAYABLE_RIGHT - 140, 56), self.rng.randrange(PLAYABLE_TOP + 110, PLAYABLE_BOTTOM - 110, 56), self.rng.choice(["pillar", "rock", "urn"])))
+                pts.append((self.rng.randrange(PLAYABLE_LEFT + 140, PLAYABLE_RIGHT - 140, 64), self.rng.randrange(PLAYABLE_TOP + 110, PLAYABLE_BOTTOM - 110, 64), self.rng.choice(["pillar", "rock", "urn"])))
         elif pattern == "l_barricades":
             for sx, sy in ((-1, -1), (1, 1), (-1, 1), (1, -1)):
                 if self.rng.random() < 0.65:
@@ -1911,8 +2118,8 @@ class Room:
                     ay = cy + sy * self.rng.randint(95, 160)
                     k = self.rng.choice(["rock", "pillar"])
                     pts.append((ax, ay, k))
-                    pts.append((ax - sx * 54, ay, k))
-                    pts.append((ax, ay - sy * 54, self.rng.choice(["urn", "brazier", k])))
+                    pts.append((ax - sx * 56, ay, k))
+                    pts.append((ax, ay - sy * 56, self.rng.choice(["urn", "brazier", k])))
         else:
             rad_x = self.rng.randint(150, 230)
             rad_y = self.rng.randint(100, 145)
@@ -1925,29 +2132,43 @@ class Room:
                 pts.append((px, py, self.rng.choice(theme_obs)))
         return pts
 
+    @staticmethod
+    def _overlaps_existing(cand, built):
+        for o in built:
+            # Pits must NEVER overlap each other or sit flush inside another obstacle
+            if cand.kind == "pit" and o.kind == "pit":
+                if o.rect.inflate(18, 18).colliderect(cand.rect):
+                    return True
+            elif cand.kind == "pit" or o.kind == "pit":
+                if o.rect.inflate(14, 14).colliderect(cand.rect):
+                    return True
+            else:
+                if o.rect.inflate(6, 6).colliderect(cand.rect):
+                    return True
+        return False
+
     def _build_normal_obstacles(self, theme_obs=None):
         theme_obs = list(theme_obs or ("rock", "pillar", "urn", "brazier"))
-        use_proc = self.layout_key == "procedural" or (self.layout_key != "empty" and self.rng.random() < 0.52)
+        use_proc = self.layout_key == "procedural" or (self.layout_key != "empty" and self.rng.random() < 0.46)
         if use_proc:
             raw_pts = self._procedural_points(theme_obs)
             flip_x = False
             flip_y = False
-            jitter = 10
+            jitter = 6
         else:
             raw_pts = list(LAYOUT_TEMPLATES.get(self.layout_key, []))
             flip_x = self.rng.choice((False, True))
             flip_y = self.rng.choice((False, True))
-            jitter = 14
+            jitter = 8
 
         built = []
         for ox, oy, kind in raw_pts:
-            px = (SCREEN_WIDTH - ox if flip_x else ox) + self.rng.randint(-jitter, jitter)
-            py = (SCREEN_HEIGHT - oy if flip_y else oy) + self.rng.randint(-jitter, jitter)
+            j = 0 if kind == "pit" else jitter
+            px = (SCREEN_WIDTH - ox if flip_x else ox) + (self.rng.randint(-j, j) if j > 0 else 0)
+            py = (SCREEN_HEIGHT - oy if flip_y else oy) + (self.rng.randint(-j, j) if j > 0 else 0)
             px = clamp(px, PLAYABLE_LEFT + 62, PLAYABLE_RIGHT - 62)
             py = clamp(py, PLAYABLE_TOP + 58, PLAYABLE_BOTTOM - 58)
             if not self._is_safe_spawn(px, py):
-                continue
-            if any(o.rect.inflate(14, 14).collidepoint(px, py) for o in built):
                 continue
             if kind == "rock" and self.rng.random() < 0.14:
                 kind = "tinted_rock"
@@ -1956,17 +2177,18 @@ class Room:
             elif kind == "rock" and "poop" in theme_obs and self.rng.random() < 0.22:
                 kind = "poop"
             cand = Obstacle(px, py, kind)
+            if self._overlaps_existing(cand, built):
+                continue
             if not cand.blocks_movement or self._doors_connected(built + [cand]):
                 built.append(cand)
 
         extra_slots = self.rng.randint(2, 5)
         turret_count = 0
+        non_pit_theme = [t for t in theme_obs if t != "pit"] or ["rock", "pillar"]
         for _ in range(extra_slots):
-            ex = self.rng.randrange(PLAYABLE_LEFT + 110, PLAYABLE_RIGHT - 110, 56)
-            ey = self.rng.randrange(PLAYABLE_TOP + 96, PLAYABLE_BOTTOM - 96, 56)
+            ex = self.rng.randrange(PLAYABLE_LEFT + 110, PLAYABLE_RIGHT - 110, 62)
+            ey = self.rng.randrange(PLAYABLE_TOP + 96, PLAYABLE_BOTTOM - 96, 62)
             if not self._is_safe_spawn(ex, ey):
-                continue
-            if any(o.rect.inflate(16, 16).collidepoint(ex, ey) for o in built):
                 continue
             if self.floor_level >= 2 and turret_count < 1 and self.rng.random() < 0.22:
                 ekind = "turret"
@@ -1974,8 +2196,10 @@ class Room:
             elif self.rng.random() < 0.28:
                 ekind = "barrier"
             else:
-                ekind = self.rng.choice(theme_obs + ["urn", "brazier"])
+                ekind = self.rng.choice(non_pit_theme + ["urn", "brazier"])
             cand = Obstacle(ex, ey, ekind)
+            if self._overlaps_existing(cand, built):
+                continue
             if not cand.blocks_movement or self._doors_connected(built + [cand]):
                 built.append(cand)
 
@@ -2030,7 +2254,16 @@ class Room:
         elif self.room_type == "start":
             self.obstacles.append(Obstacle(cx - 250, cy - 135, "brazier"))
             self.obstacles.append(Obstacle(cx + 250, cy - 135, "brazier"))
-            self.machines.append(Machine(cx - 175, cy - 125, "computer_terminal", track_idx=self.rng.randint(0, 3), playing=True))
+            # Dedicated corner stone plinth alcove for the music terminal
+            self.machines.append(
+                Machine(
+                    PLAYABLE_LEFT + 92,
+                    PLAYABLE_TOP + 68,
+                    "computer_terminal",
+                    track_idx=self.rng.randint(0, 7),
+                    playing=True,
+                )
+            )
 
         elif self.room_type == "treasure":
             ped_dx = self.rng.choice([0, -24, 24])
@@ -2072,7 +2305,7 @@ class Room:
             m1, m2 = self.rng.sample(["slot_machine", "blood_donation", "fortune_teller", "crane_game", "confessional", "donation_box"], 2)
             self.machines.append(Machine(cx - 140, cy - 40, m1))
             self.machines.append(Machine(cx + 140, cy - 40, m2))
-            self.machines.append(Machine(cx, cy - 115, "computer_terminal", track_idx=self.rng.randint(0, 7), playing=True))
+            self.machines.append(Machine(PLAYABLE_LEFT + 92, PLAYABLE_TOP + 68, "computer_terminal", track_idx=self.rng.randint(0, 7), playing=True))
             self.beggars.append(Beggar(cx, cy + 75, self.rng.choice(BEGGAR_TYPES)))
 
         elif self.room_type == "sacrifice":
@@ -2084,7 +2317,7 @@ class Room:
             self.pedestals.append(ItemPedestal(cx - 110, cy, get_random_item(item_type="active")))
             self.pedestals.append(ItemPedestal(cx + 110, cy, get_random_item(item_type="active")))
             self.monoliths.append(LoreMonolith(cx, cy - 135))
-            self.machines.append(Machine(cx - 210, cy + 105, "computer_terminal", track_idx=self.rng.randint(0, 7), playing=True))
+            self.machines.append(Machine(PLAYABLE_LEFT + 92, PLAYABLE_BOTTOM - 68, "computer_terminal", track_idx=self.rng.randint(0, 7), playing=True))
             self.obstacles.append(Obstacle(cx - 240, cy - 115, "pillar"))
             self.obstacles.append(Obstacle(cx + 240, cy - 115, "pillar"))
 
@@ -2256,6 +2489,15 @@ class Room:
             surf.blit(grain, arena.topleft)
         except Exception:
             pass
+
+        for m in self.machines:
+            if getattr(m, "kind", "") == "computer_terminal":
+                pad = pygame.Rect(int(m.x) - 38, int(m.y) - 24, 76, 56)
+                pygame.draw.rect(surf, (max(10, base_lum - 16), max(10, base_lum - 16), max(10, base_lum - 16)), pad, border_radius=8)
+                pygame.draw.rect(surf, (min(210, base_lum + 30), min(210, base_lum + 30), min(210, base_lum + 30)), pad, 1, border_radius=8)
+                wall_y = arena.top if (m.y - arena.top) < (arena.bottom - m.y) else arena.bottom
+                pygame.draw.line(surf, (max(8, base_lum - 22), max(8, base_lum - 22), max(8, base_lum - 22)), (int(m.x), int(m.y)), (int(m.x), int(wall_y)), 3)
+                pygame.draw.line(surf, (min(180, base_lum + 14), min(180, base_lum + 14), min(180, base_lum + 14)), (int(m.x), int(m.y)), (int(m.x), int(wall_y)), 1)
 
         if self.room_type == "start":
             # Carved monochrome compass rose medallion in the center of the starting chamber
@@ -2446,9 +2688,11 @@ class Room:
             if p is not None and not getattr(p, "is_dead", lambda: False)():
                 rad = 260.0 * clamp(float(getattr(p, "lantern_fuel", 1.0)), 0.45, 1.6)
                 lights.append((float(p.x), float(p.y), rad, 1.15))
+                break
         return lights
 
-    def draw(self, screen, time_acc=0.0, light_sources=None, draw_dust=True):
+    def draw_floor(self, screen, time_acc=0.0, draw_dust=True):
+        """Draw static floor/walls, floor decals, trapdoors, portals, and flat floor obstacles (pits/spikes)."""
         if self._baked_bg is None:
             self._bake_background()
         screen.blit(self._baked_bg, (0, 0))
@@ -2482,10 +2726,17 @@ class Room:
             p_spr = _get_portal_sprite(step)
             screen.blit(p_spr, (vcx - p_spr.get_width() // 2, vcy - p_spr.get_height() // 2))
 
+        for obs in self.obstacles:
+            if obs.kind in ("pit", "spike"):
+                obs.draw(screen, self.theme, time_acc, light_sources=None)
+
+    def draw_objects(self, screen, time_acc=0.0, light_sources=None):
+        """Draw standing obstacles, monoliths, NPCs, doors, shopkeepers, machines, and beggars ABOVE floor shadows."""
         if light_sources is None:
             light_sources = self.get_dynamic_light_sources()
         for obs in self.obstacles:
-            obs.draw(screen, self.theme, time_acc, light_sources=light_sources)
+            if obs.kind not in ("pit", "spike"):
+                obs.draw(screen, self.theme, time_acc, light_sources=light_sources)
         for mon in self.monoliths:
             mon.draw(screen)
         for npc in self.mystical_npcs:
@@ -2501,6 +2752,10 @@ class Room:
             m.draw(screen)
         for b in self.beggars:
             b.draw(screen)
+
+    def draw(self, screen, time_acc=0.0, light_sources=None, draw_dust=True):
+        self.draw_floor(screen, time_acc=time_acc, draw_dust=draw_dust)
+        self.draw_objects(screen, time_acc=time_acc, light_sources=light_sources)
 
 
 _WIDE_BACKDROP_CACHE = {}

@@ -528,6 +528,8 @@ class FullProjectAuditTests(unittest.TestCase):
             try:
                 mm = mods_mod.ModManager()
                 mm.reload_all()
+                self.assertEqual(len(mm.loaded_mods), 0)
+                mm.set_enabled("abyss_vortex_pack.py", True)
                 p2 = Player(400, 360, "isaac")
                 orig_jump = p2.jump_max_cd
                 mm.dispatch_player_init(p2)

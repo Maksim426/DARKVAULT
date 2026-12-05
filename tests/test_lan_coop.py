@@ -44,8 +44,8 @@ class TestLanCoop(unittest.TestCase):
             "p2": {"x": 300.0, "y": 400.0, "air_z": 10.0, "hero_id": "cain"},
             "enemies": [[100.0, 100.0, 14.0, 10, 10, "gaper", 0.0]],
             "bosses": [[500.0, 300.0, 32.0, 100, 100, "BOSS", "monstro", "neutral", 0.0]],
-            "tears": [[200.0, 200.0, 6.0]],
-            "eproj": [[400.0, 300.0, 6.0]],
+            "tears": [{"id": 101, "x": 200.0, "y": 200.0, "vx": 8.0, "vy": 0.0, "r": 6.0, "trav": 10.0}],
+            "eproj": [{"id": 201, "x": 400.0, "y": 300.0, "vx": -8.0, "vy": 0.0, "r": 6.0, "el": 5.0}],
         }
         curr_st = {
             "floor": 1,
@@ -54,8 +54,8 @@ class TestLanCoop(unittest.TestCase):
             "p2": {"x": 340.0, "y": 420.0, "air_z": 0.0, "hero_id": "cain"},
             "enemies": [[120.0, 110.0, 14.0, 8, 10, "gaper", 2.0]],
             "bosses": [[540.0, 320.0, 32.0, 90, 100, "BOSS", "monstro", "angry", 1.0]],
-            "tears": [[240.0, 200.0, 6.0]],
-            "eproj": [[360.0, 300.0, 6.0]],
+            "tears": [{"id": 101, "x": 240.0, "y": 200.0, "vx": 8.0, "vy": 0.0, "r": 6.0, "trav": 50.0}],
+            "eproj": [{"id": 201, "x": 360.0, "y": 300.0, "vx": -8.0, "vy": 0.0, "r": 6.0, "el": 10.0}],
         }
         mid = interpolate_lan_snapshot(prev_st, curr_st, 0.5)
         self.assertAlmostEqual(mid["p1"]["x"], 110.0, places=3)
@@ -64,7 +64,12 @@ class TestLanCoop(unittest.TestCase):
         self.assertAlmostEqual(mid["p2"]["x"], 320.0, places=3)
         self.assertAlmostEqual(mid["enemies"][0][0], 110.0, places=3)
         self.assertAlmostEqual(mid["bosses"][0][0], 520.0, places=3)
-        self.assertAlmostEqual(mid["tears"][0][0], 220.0, places=3)
+        self.assertAlmostEqual(mid["tears"][0]["x"], 220.0, places=3)
+        self.assertAlmostEqual(mid["tears"][0]["trav"], 30.0, places=3)
+        # Reused ID with reversed velocity or reset travel must snap, never rubber-band
+        reused = dict(curr_st, tears=[{"id": 101, "x": 240.0, "y": 200.0, "vx": -8.0, "vy": 0.0, "r": 6.0, "trav": 2.0}])
+        mid_reused = interpolate_lan_snapshot(prev_st, reused, 0.5)
+        self.assertAlmostEqual(mid_reused["tears"][0]["x"], 240.0, places=3)
 
         # Room change snaps immediately without lerping across rooms
         next_room = dict(curr_st, coord=[1, 0])
@@ -389,7 +394,7 @@ class TestLanCoop(unittest.TestCase):
 
         self.assertEqual(GAME_VERSION, "Alpha 1.2")
         self.assertIn("Alpha 1.2", TITLE)
-        self.assertEqual(len(CHRONICLE_CHAPTERS), 12)
+        self.assertEqual(len(CHRONICLE_CHAPTERS), 16)
         for ch in CHRONICLE_CHAPTERS:
             self.assertTrue(len(ch.get("title", "")) >= 6)
             self.assertTrue(len(ch.get("title_en", "")) >= 6)

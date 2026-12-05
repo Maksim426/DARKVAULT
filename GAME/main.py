@@ -831,6 +831,11 @@ class Game:
         self.lan_host = LanHost()
         self.lan_client = LanClient()
         self.lan_ip_input = get_local_ip()
+        self.lan_nick_input = str(GAME_SETTINGS.get("lan_nickname", "") or "")[:16]
+        self.lan_active_field = "ip"
+        self.lan_client_paused = False
+        self.lan_pause_hover = -1
+        self._next_proj_net_id = 1
         self.lan_discovered = []
         self.lan_status = ""
         self.lan_hover_btn = ""
@@ -2545,8 +2550,12 @@ class Game:
                     self.account_manager.record_stat("bombs_used", 1)
                 if t_actions.get("relic"):
                     self._trigger_active_item(self.player)
+                if t_actions.get("eclipse") and not self.editor.active and self.resonance >= 100.0:
+                    self.trigger_eclipse_nova()
                 if t_actions.get("interact") and not self.editor.active:
-                    self._interact_computer_terminal(self.current_room, self.player)
+                    used_t = self._interact_computer_terminal(self.current_room, self.player)
+                    if not used_t and self.resonance >= 100.0:
+                        self.trigger_eclipse_nova()
 
             p1_dash_keys = (
                 self._key_pressed(keys, k_dash)
@@ -3412,7 +3421,30 @@ class Game:
         active_pls = self._get_active_players()
         light_srcs = self.current_room.get_dynamic_light_sources(active_pls) if hasattr(self.current_room, "get_dynamic_light_sources") else None
 
-        self.current_room.draw(world, self.time_acc, light_sources=light_srcs)
+        focus_p = self._primary_alive_player() or self.player
+        res_tier = self.get_resonance_tier()
+        fuel = focus_p.lantern_fuel * focus_p.lantern_bonus if self.game_mode == "fading_light" else focus_p.lantern_bonus
+        if res_tier > 0 or self.resonance_flash > 0.0:
+            fuel *= 1.0 + res_tier * 0.08 + (0.48 * (self.resonance_flash / 36.0) if self.resonance_flash > 0.0 else 0.0)
+        if focus_p.has_effect("lantern_blaze"):
+            fuel = max(fuel * 1.45, 1.65)
+
+        if hasattr(self.current_room, "draw_floor") and hasattr(self.current_room, "draw_objects") and hasattr(self.lighting, "render_floor_shadows"):
+            self.current_room.draw_floor(world, self.time_acc)
+            self.lighting.render_floor_shadows(
+                world,
+                focus_p.x,
+                focus_p.y,
+                self.current_room,
+                time_acc=self.time_acc,
+                lantern_fuel=fuel,
+            )
+            self.current_room.draw_objects(world, self.time_acc, light_sources=light_srcs)
+            shadows_on_floor = True
+        else:
+            self.current_room.draw(world, self.time_acc, light_sources=light_srcs)
+            shadows_on_floor = False
+
         has_sale = any(cp.has_steam_sale for cp in active_pls)
         for p in self.current_room.pickups:
             p.draw(world, self.ui.font_tiny, has_sale)
@@ -3426,6 +3458,13 @@ class Game:
             b.draw(world, light_sources=light_srcs)
         for cp in active_pls:
             cp.draw(world, light_sources=light_srcs)
+        if self.coop_enabled or self.lan_host.running:
+            for cp in active_pls:
+                if cp is self.player:
+                    n_lbl = self._get_lan_nick("P1")
+                else:
+                    n_lbl = (self.lan_host.client_name if (self.lan_host.running and self.lan_host.client_connected and self.lan_host.client_name) else "P2")
+                self._draw_player_nametag(world, cp.x, cp.y - float(getattr(cp, "air_z", 0.0)) - 28, n_lbl, is_primary=(cp is self.player))
         for t_obj in self.tears:
             t_obj.draw(world)
         for pr in self.enemy_projectiles:
@@ -3433,8 +3472,6 @@ class Game:
         for pt in self.particles:
             pt.draw(world)
 
-        focus_p = self._primary_alive_player() or self.player
-        res_tier = self.get_resonance_tier()
         if res_tier >= 3:
             pulse_r = int(26 + math.sin(self.time_acc * 0.22) * 3.5)
             pygame.draw.circle(world, (240, 240, 240), (int(focus_p.x), int(focus_p.y)), pulse_r, 1)
@@ -3443,11 +3480,6 @@ class Game:
                 sx = int(focus_p.x + math.cos(ang) * (pulse_r + 3))
                 sy = int(focus_p.y + math.sin(ang) * (pulse_r + 3))
                 pygame.draw.circle(world, (255, 255, 255), (sx, sy), 2)
-        fuel = focus_p.lantern_fuel * focus_p.lantern_bonus if self.game_mode == "fading_light" else focus_p.lantern_bonus
-        if res_tier > 0 or self.resonance_flash > 0.0:
-            fuel *= 1.0 + res_tier * 0.08 + (0.48 * (self.resonance_flash / 36.0) if self.resonance_flash > 0.0 else 0.0)
-        if focus_p.has_effect("lantern_blaze"):
-            fuel = max(fuel * 1.45, 1.65)
         extra_lights = self._collect_lights(self.current_room)
         if self.coop_enabled and self.player2 is not None and not self.player2.is_dead() and self.player2 is not focus_p:
             p2_fuel = self.player2.lantern_fuel * self.player2.lantern_bonus if self.game_mode == "fading_light" else self.player2.lantern_bonus
@@ -3468,6 +3500,7 @@ class Game:
             lantern_fuel=fuel,
             aim_dir=focus_p.facing,
             extra_lights=extra_lights,
+            skip_shadows=shadows_on_floor,
         )
         for b in self.current_room.bosses:
             if hasattr(b, "draw_post_light"):
@@ -3500,7 +3533,7 @@ class Game:
             resonance=self.resonance,
         )
         if self.state == "PLAYING" and not self.editor.active and not self.console.open:
-            self.touch.draw(self.screen, self.player, self.ui, near_terminal=bool(comp_hint))
+            self.touch.draw(self.screen, self.player, self.ui, near_terminal=bool(comp_hint), resonance=self.resonance)
         if self.editor.active and self.state == "PLAYING":
             self.editor.draw(self.screen, self.ui, self)
         if self.console.open:
@@ -3592,16 +3625,18 @@ class Game:
         ]
 
     def _menu_coop_rects(self):
-        if is_android():
-            self.coop_enabled = False
-            return (None, None)
         _, mx, _, _, menu_w = self._menu_card_metrics()
         my = 114
-        btn_w = min(230, menu_w - 40)
-        bx = mx + (menu_w - btn_w) // 2
+        if is_android():
+            self.coop_enabled = False
+            lan_w = min(260, menu_w - 40)
+            return (None, pygame.Rect(mx + (menu_w - lan_w) // 2, my + 262, lan_w, 36))
         if self.coop_enabled:
-            return (pygame.Rect(bx, my + 228, btn_w, 32), None)
-        return (pygame.Rect(bx, my + 262, btn_w, 34), None)
+            gap = 10
+            iw = menu_w - 32
+            bw = (iw - gap) // 2
+            return (pygame.Rect(mx + 16, my + 228, bw, 32), pygame.Rect(mx + 16 + bw + gap, my + 228, bw, 32))
+        return (pygame.Rect(mx + 26, my + 262, 194, 34), pygame.Rect(mx + 230, my + 262, 194, 34))
 
     def _menu_console_rect(self):
         vw = get_view_width()
@@ -3860,7 +3895,7 @@ class Game:
                     min_scale=0.50,
                 )
 
-            coop_rc, _ = self._menu_coop_rects()
+            coop_rc, lan_rc = self._menu_coop_rects()
             c_on = self.coop_enabled
             lan_active = self.lan_host.running or self.lan_client.connected
             if coop_rc is not None:
@@ -3870,6 +3905,12 @@ class Game:
                 pygame.draw.rect(self.screen, c_border, coop_rc, 1, border_radius=7)
                 c_lbl = tr("coop_min_on") if c_on else tr("coop_min_off")
                 blit_text_fitted(self.screen, coop_rc, self.ui.font_tiny, c_lbl, (12, 12, 12) if c_on else PALETTE["text_main"], pad_x=8)
+            if lan_rc is not None:
+                l_fill = (232, 232, 232) if (lan_active or self.hover_lan_btn) else (26, 26, 26)
+                l_border = (252, 252, 252) if (lan_active or self.hover_lan_btn) else (112, 112, 112)
+                pygame.draw.rect(self.screen, l_fill, lan_rc, border_radius=7)
+                pygame.draw.rect(self.screen, l_border, lan_rc, 1, border_radius=7)
+                blit_text_fitted(self.screen, lan_rc, self.ui.font_tiny, tr("menu_lan_btn"), (12, 12, 12) if (lan_active or self.hover_lan_btn) else PALETTE["text_main"], pad_x=8)
 
             m_center = mx + menu_w // 2
             if c_on and not is_android():
@@ -4355,6 +4396,7 @@ class Game:
             kx += kw + 4
         return {
             "panel": pygame.Rect(px, py, pw, ph),
+            "nick_box": pygame.Rect(lx + 18, py + 196, lw - 36, 36),
             "left": pygame.Rect(lx, py + 76, lw, 420),
             "right": pygame.Rect(rx, py + 76, rw, 420),
             "host_toggle": pygame.Rect(lx + 18, py + 248, lw - 36, 46),
@@ -4368,6 +4410,53 @@ class Game:
             "keypad": keypad,
             "join_toggle": pygame.Rect(rx + 18, py + 372, rw - 36, 44),
             "back": pygame.Rect(vw // 2 - 140, py + ph - 58, 280, 42),
+        }
+
+    def _get_lan_nick(self, fallback="P1"):
+        nick = str(getattr(self, "lan_nick_input", "") or "").strip()[:16]
+        if nick:
+            return nick
+        acc = self.account_manager.get_active() if getattr(self, "account_manager", None) else {}
+        name = str(acc.get("name", "") or "").strip()[:16]
+        return name or fallback
+
+    def _save_lan_nick(self):
+        GAME_SETTINGS["lan_nickname"] = str(self.lan_nick_input or "").strip()[:16]
+        try:
+            save_settings()
+        except Exception:
+            pass
+
+    def _proj_net_id(self, obj):
+        nid = getattr(obj, "_net_id", None)
+        if nid is None:
+            nid = self._next_proj_net_id
+            self._next_proj_net_id += 1
+            obj._net_id = nid
+        return int(nid)
+
+    def _draw_player_nametag(self, surf, x, y, text, is_primary=True):
+        lbl = str(text or "").strip()[:16]
+        if not lbl:
+            return
+        t_s = render_text_cached(self.ui.font_tiny, lbl, (248, 248, 248) if is_primary else (216, 216, 216))
+        pw = t_s.get_width() + 10
+        ph = t_s.get_height() + 4
+        rx = int(round(x - pw * 0.5))
+        ry = int(round(y - ph))
+        bg = get_panel_surf(pw, ph, 10, 172, 136 if is_primary else 86, 4)
+        surf.blit(bg, (rx, ry))
+        surf.blit(t_s, (rx + 5, ry + 2))
+
+    def _lan_pause_rects(self):
+        vw = get_view_width()
+        pw, ph = 340, 232
+        px, py = vw // 2 - pw // 2, SCREEN_HEIGHT // 2 - ph // 2
+        return {
+            "panel": pygame.Rect(px, py, pw, ph),
+            "resume": pygame.Rect(px + 28, py + 68, pw - 56, 42),
+            "lobby": pygame.Rect(px + 28, py + 118, pw - 56, 40),
+            "leave": pygame.Rect(px + 28, py + 166, pw - 56, 42),
         }
 
     def _lan_cycle_p2_hero(self, step=1):
@@ -4384,10 +4473,9 @@ class Game:
             play_sound("hit")
         else:
             self.lan_client.stop()
-            acc = self.account_manager.get_active()
             h_id = HERO_ROSTER[self.selected_hero_idx]["id"]
             mode = GAME_MODES[self.selected_mode_idx]
-            ok, msg = self.lan_host.start(host_name=acc.get("name", "Host"), hero_id=h_id, game_mode=mode)
+            ok, msg = self.lan_host.start(host_name=self._get_lan_nick("Host"), hero_id=h_id, game_mode=mode)
             if ok:
                 self._toggle_coop_setting(True)
                 has_active_run = bool(
@@ -4443,9 +4531,9 @@ class Game:
             return
         self.lan_host.stop()
         ip, port = parse_host_port(self.lan_ip_input, DEFAULT_TCP_PORT)
-        acc = self.account_manager.get_active()
         p2_id = HERO_ROSTER[self.selected_p2_hero_idx % len(HERO_ROSTER)]["id"]
-        ok, info = self.lan_client.connect(ip, port, name=acc.get("name", "P2"), hero_id=p2_id)
+        ok, info = self.lan_client.connect(ip, port, name=self._get_lan_nick("P2"), hero_id=p2_id)
+        self.lan_client_paused = False
         if ok:
             self._toggle_coop_setting(True)
             self._lan_last_sfx_seq = -1
@@ -4495,10 +4583,20 @@ class Game:
 
         p1_h = HERO_ROSTER[self.selected_hero_idx]["id"]
         p2_h = self.lan_host.client_hero_id if (self.lan_host.running and self.lan_host.client_connected) else HERO_ROSTER[self.selected_p2_hero_idx]["id"]
-        draw_hero_portrait(self.screen, p1_h, l_box.x + 58, l_box.y + 118, scale=1.0)
-        self.screen.blit(fit_text_surf(self.ui.font_tiny, f"P1: {p1_h.upper()}", PALETTE["text_main"], 150, max_h=16, min_scale=0.56), (l_box.x + 92, l_box.y + 110))
-        draw_hero_portrait(self.screen, p2_h, l_box.x + 258, l_box.y + 118, scale=1.0)
-        self.screen.blit(fit_text_surf(self.ui.font_tiny, f"P2: {p2_h.upper()}", PALETTE["text_main"] if self.lan_host.client_connected else PALETTE["text_dim"], 136, max_h=16, min_scale=0.56), (l_box.x + 292, l_box.y + 110))
+        draw_hero_portrait(self.screen, p1_h, l_box.x + 54, l_box.y + 92, scale=0.88)
+        self.screen.blit(fit_text_surf(self.ui.font_tiny, f"P1: {self._get_lan_nick('P1')}", PALETTE["text_main"], 150, max_h=16, min_scale=0.56), (l_box.x + 86, l_box.y + 84))
+        draw_hero_portrait(self.screen, p2_h, l_box.x + 254, l_box.y + 92, scale=0.88)
+        p2_disp = self.lan_host.client_name if (self.lan_host.running and self.lan_host.client_connected) else p2_h.upper()
+        self.screen.blit(fit_text_surf(self.ui.font_tiny, f"P2: {p2_disp}", PALETTE["text_main"] if self.lan_host.client_connected else PALETTE["text_dim"], 136, max_h=16, min_scale=0.56), (l_box.x + 286, l_box.y + 84))
+
+        # Editable local player nickname box
+        nk_rc = rc["nick_box"]
+        nk_focus = (self.lan_active_field == "nick")
+        pygame.draw.rect(self.screen, (10, 10, 10), nk_rc, border_radius=7)
+        pygame.draw.rect(self.screen, (248, 248, 248) if nk_focus else (106, 106, 106), nk_rc, 1, border_radius=7)
+        nk_cur = "_" if nk_focus else ""
+        nk_val = self.lan_nick_input if (self.lan_nick_input or nk_focus) else self._get_lan_nick("Player")
+        blit_text_fitted(self.screen, nk_rc, self.ui.font_small, f"{tr('lan_nick_label')} {nk_val}{nk_cur}", (246, 246, 246) if (self.lan_nick_input or nk_focus) else PALETTE["text_muted"], align="left", pad_x=12, min_scale=0.55)
 
         for bk, lbl in (("host_toggle", tr("lan_stop_btn") if self.lan_host.running else tr("lan_host_btn")), ("host_start", tr("lan_start_btn"))):
             brc = rc[bk]
@@ -4561,9 +4659,11 @@ class Game:
         blit_text_fitted(self.screen, p2_brc, self.ui.font_tiny, f"{tr('lan_p2_hero')} {p2_h_name}", PALETTE["text_main"], pad_x=8, min_scale=0.54)
 
         ip_rc = rc["ip_box"]
+        ip_focus = (self.lan_active_field != "nick")
         pygame.draw.rect(self.screen, (10, 10, 10), ip_rc, border_radius=7)
-        pygame.draw.rect(self.screen, (214, 214, 214), ip_rc, 1, border_radius=7)
-        blit_text_fitted(self.screen, ip_rc, self.ui.font_med, f"IP: {self.lan_ip_input}_", (245, 245, 245), align="left", pad_x=12, min_scale=0.56)
+        pygame.draw.rect(self.screen, (248, 248, 248) if ip_focus else (106, 106, 106), ip_rc, 1, border_radius=7)
+        ip_cur = "_" if ip_focus else ""
+        blit_text_fitted(self.screen, ip_rc, self.ui.font_med, f"IP: {self.lan_ip_input}{ip_cur}", (245, 245, 245), align="left", pad_x=12, min_scale=0.56)
 
         for ch, krc in rc["keypad"]:
             kh = self.lan_hover_btn == f"kp_{ch}"
@@ -4607,7 +4707,9 @@ class Game:
                 return None
             act_it = getattr(p, "active_item", None)
             act_name = tr_item_name(act_it) if isinstance(act_it, dict) else ""
+            p_name = self._get_lan_nick("P1") if p is self.player else (self.lan_host.client_name or "P2")
             return {
+                "name": str(p_name)[:16],
                 "x": round(p.x, 1),
                 "y": round(p.y, 1),
                 "vx": round(float(getattr(p, "vx", 0.0)), 2),
@@ -4849,7 +4951,7 @@ class Game:
 
         tears_data = [
             {
-                "id": int(id(t)),
+                "id": self._proj_net_id(t),
                 "x": round(t.x, 1),
                 "y": round(t.y, 1),
                 "vx": round(float(t.vx), 2),
@@ -4868,7 +4970,7 @@ class Game:
 
         eproj_data = [
             {
-                "id": int(id(pr)),
+                "id": self._proj_net_id(pr),
                 "x": round(pr.x, 1),
                 "y": round(pr.y, 1),
                 "vx": round(float(getattr(pr, "vx", 0.0)), 2),
@@ -5076,6 +5178,9 @@ class Game:
         keys = pygame.key.get_pressed()
         mx = (1 if self._key_pressed(keys, get_keybind("right")) else 0) - (1 if self._key_pressed(keys, get_keybind("left")) else 0)
         my = (1 if self._key_pressed(keys, get_keybind("down")) else 0) - (1 if self._key_pressed(keys, get_keybind("up")) else 0)
+        if getattr(self, "lan_client_paused", False):
+            self.lan_client.send_input(0.0, 0.0, 0.0, 0.0)
+            return
         ax = (1 if self._key_pressed(keys, get_keybind("fire_right")) else 0) - (1 if self._key_pressed(keys, get_keybind("fire_left")) else 0)
         ay = (1 if self._key_pressed(keys, get_keybind("fire_down")) else 0) - (1 if self._key_pressed(keys, get_keybind("fire_up")) else 0)
         dash = bool(
@@ -5102,9 +5207,8 @@ class Game:
                 dash = True
             t_act = self.touch.consume_actions()
             if t_act.get("pause"):
-                stop_computer_audio()
+                self.lan_client_paused = not self.lan_client_paused
                 self.touch.reset()
-                self.state = "LAN_LOBBY"
                 return
             jump = jump or bool(t_act.get("jump"))
             stealth = stealth or bool(t_act.get("stealth"))
@@ -5234,20 +5338,23 @@ class Game:
 
         p1 = st.get("p1")
         p2 = st.get("p2")
+        p2_alive = bool(p2 and (p2.get("hp", 0) + p2.get("soul_hp", 0) + p2.get("black_hp", 0)) > 0)
+        focus = p2 if p2_alive else p1
+        f_fuel = 1.0
+        if focus:
+            f_fuel = float(focus.get("lantern_fuel", 1.0)) * float(focus.get("lantern_bonus", 1.0)) if gmode == "fading_light" else float(focus.get("lantern_bonus", 1.0))
+            f_fx_eff = focus.get("effects", {})
+            if isinstance(f_fx_eff, dict) and f_fx_eff.get("lantern_blaze", 0.0) > 0.0:
+                f_fuel = max(f_fuel * 1.45, 1.65)
+
+        # Only feed local focus player's lantern for contact shadows so P1 and P2 shadows never double-overlap
         light_srcs = [(float(tx), float(ty), 230.0, 0.95) for tx, ty in rm.torch_positions]
         extra_lights = []
-        for pl_d in (p1, p2):
-            if pl_d and (pl_d.get("hp", 0) + pl_d.get("soul_hp", 0) + pl_d.get("black_hp", 0)) > 0:
-                light_srcs.append((float(pl_d["x"]), float(pl_d["y"]), 255.0, 1.15))
+        if focus:
+            light_srcs.append((float(focus["x"]), float(focus["y"]), 255.0, 1.15))
 
         obs_list = st.get("obstacles", [])
-        for obs_entry in obs_list:
-            if len(obs_entry) >= 5 and isinstance(obs_entry[3], str) and obs_entry[3] == "brazier":
-                light_srcs.append((float(obs_entry[0]), float(obs_entry[1]), 220.0, 1.0))
-
-        # Obstacles with real 4x sprites, dynamic shadows, and synced proxies for LightingSystem
-        lum_base = gray(rm.theme.get("rock", (82, 82, 82)))[0]
-        lum_hi = gray(rm.theme.get("rock_hi", (126, 126, 126)))[0]
+        parsed_obs = []
         rm_obs_proxies = []
         for obs_entry in obs_list:
             if len(obs_entry) >= 5 and isinstance(obs_entry[3], str):
@@ -5259,20 +5366,50 @@ class Game:
                 ocx, ocy = ox + ow // 2, oy + oh // 2
                 osize = max(24, min(ow, oh))
                 aim_ang = 0.0
+            if okind == "brazier":
+                light_srcs.append((float(ocx), float(ocy), 220.0, 1.0))
+            parsed_obs.append((ocx, ocy, osize, okind, aim_ang, ox, oy, ow, oh))
             rm_obs_proxies.append(
                 _types.SimpleNamespace(
                     alive=True,
                     kind=okind,
                     size=osize,
                     rect=pygame.Rect(ox, oy, ow, oh),
+                    casts_shadow=okind in ("rock", "tinted_rock", "pillar", "urn", "poop", "barrier", "turret"),
                     blocks_light=okind in ("rock", "tinted_rock", "pillar", "urn", "barrier", "turret"),
                 )
             )
+        rm.obstacles = rm_obs_proxies
+
+        # Draw flat floor obstacles (pits/spikes) first, then cast floor-only shadows UNDER standing objects
+        lum_base = gray(rm.theme.get("rock", (82, 82, 82)))[0]
+        lum_hi = gray(rm.theme.get("rock_hi", (126, 126, 126)))[0]
+        for ocx, ocy, osize, okind, aim_ang, ox, oy, ow, oh in parsed_obs:
+            if okind in ("pit", "spike"):
+                spr = _get_obstacle_sprite(okind, lum_base, lum_hi, osize)
+                world.blit(spr, (ox, oy))
+
+        lan_shadows_on_floor = False
+        if focus and hasattr(self.lighting, "render_floor_shadows"):
+            self.lighting.render_floor_shadows(
+                world,
+                focus["x"],
+                focus["y"],
+                rm,
+                time_acc=self.time_acc,
+                lantern_fuel=f_fuel,
+            )
+            lan_shadows_on_floor = True
+
+        # Standing obstacles above floor shadows
+        for ocx, ocy, osize, okind, aim_ang, ox, oy, ow, oh in parsed_obs:
+            if okind in ("pit", "spike"):
+                continue
             lb = min(220, lum_base + 24) if okind == "tinted_rock" else lum_base
             lh = min(245, lum_hi + 28) if okind == "tinted_rock" else lum_hi
             spr = _get_obstacle_sprite(okind, lb, lh, osize)
             if okind in ("rock", "tinted_rock", "pillar", "brazier", "urn", "poop", "barrier", "turret"):
-                draw_dynamic_shadow(world, ocx, oy + oh - 5, osize + 14, 18, light_sources=light_srcs, air_z=0.0, alpha=130)
+                draw_dynamic_shadow(world, ocx, oy + oh - 5, osize + 10, 16, light_sources=light_srcs, air_z=0.0, alpha=118)
             world.blit(spr, (ox, oy))
             if okind == "brazier":
                 step = int(clamp(round((0.5 + 0.5 * math.sin(self.time_acc * 0.24 + ocx)) * 5.0), 0, 5))
@@ -5283,7 +5420,6 @@ class Game:
                 by2 = ocy + int(math.sin(aim_ang) * (osize * 0.42))
                 pygame.draw.line(world, (238, 238, 238), (ocx, ocy), (bx2, by2), 4)
                 pygame.draw.circle(world, (246, 246, 246), (bx2, by2), 3)
-        rm.obstacles = rm_obs_proxies
 
         # Monoliths, Mystical NPCs, Shopkeepers, Machines & Computer Terminals, Beggars
         npc_age = self.time_acc * 0.08
@@ -5521,6 +5657,8 @@ class Game:
                 shield_active=shield_on,
                 invuln=invuln_t,
             )
+            tag_lbl = str(pdata.get("name") or ("P1" if pdata is p1 else self._get_lan_nick("P2")))
+            self._draw_player_nametag(world, px, py - air_z - 28, tag_lbl, is_primary=(pdata is focus))
 
         for t_entry in st.get("tears", []):
             if isinstance(t_entry, dict):
@@ -5581,8 +5719,6 @@ class Game:
                 px_e, py_e, pr_r = float(pr_entry[0]), float(pr_entry[1]), float(pr_entry[2])
                 EnemyProjectile(px_e, py_e, 0.0, 0.0, radius=pr_r).draw(world)
 
-        p2_alive = bool(p2 and (p2.get("hp", 0) + p2.get("soul_hp", 0) + p2.get("black_hp", 0)) > 0)
-        focus = p2 if p2_alive else p1
         other_p = p1 if (focus is p2) else None
         if other_p and (other_p.get("hp", 0) + other_p.get("soul_hp", 0) + other_p.get("black_hp", 0)) > 0:
             o_fuel = float(other_p.get("lantern_fuel", 1.0)) * float(other_p.get("lantern_bonus", 1.0)) if gmode == "fading_light" else float(other_p.get("lantern_bonus", 1.0))
@@ -5593,10 +5729,6 @@ class Game:
             if ofx != 0.0 or ofy != 0.0:
                 extra_lights.append((float(other_p["x"]) + ofx * 72.0, float(other_p["y"]) + ofy * 72.0, o_rad * 0.6, int(o_lum * 0.55)))
         if focus:
-            f_fuel = float(focus.get("lantern_fuel", 1.0)) * float(focus.get("lantern_bonus", 1.0)) if gmode == "fading_light" else float(focus.get("lantern_bonus", 1.0))
-            f_fx_eff = focus.get("effects", {})
-            if isinstance(f_fx_eff, dict) and f_fx_eff.get("lantern_blaze", 0.0) > 0.0:
-                f_fuel = max(f_fuel * 1.45, 1.65)
             self.lighting.render(
                 world,
                 focus["x"],
@@ -5606,6 +5738,7 @@ class Game:
                 lantern_fuel=f_fuel,
                 aim_dir=(focus.get("fx", 0.0), focus.get("fy", 1.0)),
                 extra_lights=extra_lights,
+                skip_shadows=lan_shadows_on_floor,
             )
 
         sh_x = int(random.uniform(-3.5, 3.5)) if self._lan_client_shake > 0.0 else 0
@@ -5743,6 +5876,26 @@ class Game:
                 self.ui.draw_pickup_confirm_modal(self.screen, proxy_prompt, self.touch.is_active())
 
         self.touch.draw(self.screen, p2_proxy, self.ui, near_terminal=bool(comp_hint))
+
+        if self.lan_client_paused:
+            self.screen.blit(self.ui._get_dim_overlay(), (0, 0))
+            lpr = self._lan_pause_rects()
+            p_rc = lpr["panel"]
+            self.screen.blit(get_panel_surf(p_rc.w, p_rc.h, 12, 242, 168, 12), p_rc.topleft)
+            pt_s = fit_text_surf(self.ui.font_med, tr("lan_pause_title"), (250, 250, 250), p_rc.w - 36, min_scale=0.58)
+            self.screen.blit(pt_s, (p_rc.centerx - pt_s.get_width() // 2, p_rc.y + 20))
+            for idx_b, (bk, lbl) in enumerate((
+                ("resume", tr("lan_pause_resume")),
+                ("lobby", tr("lan_pause_lobby")),
+                ("leave", tr("lan_pause_leave")),
+            )):
+                brc = lpr[bk]
+                hov = (self.lan_pause_hover == idx_b)
+                fill = (242, 242, 242) if hov else (28, 28, 28)
+                border = (255, 255, 255) if hov else (120, 120, 120)
+                pygame.draw.rect(self.screen, fill, brc, border_radius=8)
+                pygame.draw.rect(self.screen, border, brc, 1, border_radius=8)
+                blit_text_fitted(self.screen, brc, self.ui.font_small, lbl, (12, 12, 12) if hov else (242, 242, 242), pad_x=10)
 
     def _set_acc_status(self, msg, sec=3.5):
         self.acc_status = str(msg)
@@ -6235,6 +6388,23 @@ class Game:
                 self._update_present_rect()
                 continue
 
+            if event.type == getattr(pygame, "DROPFILE", -1):
+                dropped = str(getattr(event, "file", "") or "").strip()
+                if dropped and dropped.lower().endswith((".dvmod", ".py")):
+                    ok_imp, res_imp = mod_manager.import_mod_from_file(dropped, enable=True)
+                    if self.state == "MODS" and hasattr(self, "mod_screen"):
+                        self.mod_screen.refresh_list(keep_selection=False)
+                        if ok_imp:
+                            self.mod_screen._select_mod_by_name(res_imp)
+                            self.mod_screen._set_status(f"{tr('mods_import_ok')}: {res_imp}", 4.5)
+                        else:
+                            self.mod_screen._set_status(str(res_imp)[:72], 5.0)
+                    else:
+                        self.menu_notice = f"{tr('mods_import_ok')}: {res_imp}" if ok_imp else str(res_imp)[:72]
+                        self.menu_notice_timer = 220.0
+                    play_sound("item" if ok_imp else "hurt")
+                continue
+
             if event.type in (
                 getattr(pygame, "APP_WILLENTERBACKGROUND", -1),
                 getattr(pygame, "APP_DIDENTERBACKGROUND", -1),
@@ -6404,8 +6574,9 @@ class Game:
                                 self.hover_menu_btn = i
                                 self.menu_idx = i
                                 break
-                        coop_rc, _ = self._menu_coop_rects()
+                        coop_rc, lan_rc = self._menu_coop_rects()
                         self.hover_coop_btn = bool(coop_rc is not None and coop_rc.collidepoint(mx_pos, my_pos))
+                        self.hover_lan_btn = bool(lan_rc is not None and lan_rc.collidepoint(mx_pos, my_pos))
                         for idx, rc in enumerate(self._menu_mode_rects()):
                             if rc.collidepoint(mx_pos, my_pos):
                                 self.hover_mode_pill = idx
@@ -6480,9 +6651,11 @@ class Game:
                                 elif p2_box.collidepoint(mx_pos, my_pos):
                                     step = -1 if mx_pos < p2_box.centerx else 1
                                     self._cycle_p2_hero(step)
-                            coop_rc, _ = self._menu_coop_rects()
+                            coop_rc, lan_rc = self._menu_coop_rects()
                             if coop_rc is not None and coop_rc.collidepoint(mx_pos, my_pos):
                                 self._toggle_coop_setting()
+                            elif lan_rc is not None and lan_rc.collidepoint(mx_pos, my_pos):
+                                self._open_lan_lobby(prev_state="MENU")
                             elif self._menu_seed_rect().collidepoint(mx_pos, my_pos):
                                 self.seed_input_active = True
                                 try:
@@ -6519,16 +6692,30 @@ class Game:
                             pass
                         self.state = self.prev_state
                     elif event.key == pygame.K_BACKSPACE:
-                        self.lan_ip_input = self.lan_ip_input[:-1]
+                        if self.lan_active_field == "nick":
+                            self.lan_nick_input = self.lan_nick_input[:-1]
+                            self._save_lan_nick()
+                        else:
+                            self.lan_ip_input = self.lan_ip_input[:-1]
+                    elif event.key == pygame.K_TAB:
+                        self.lan_active_field = "ip" if self.lan_active_field == "nick" else "nick"
                     elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                        self._lan_connect_disconnect()
-                    elif event.key == pygame.K_LEFT:
+                        if self.lan_active_field == "nick":
+                            self._save_lan_nick()
+                            self.lan_active_field = "ip"
+                        else:
+                            self._lan_connect_disconnect()
+                    elif event.key == pygame.K_LEFT and self.lan_active_field != "nick":
                         self._lan_cycle_p2_hero(-1)
-                    elif event.key == pygame.K_RIGHT:
+                    elif event.key == pygame.K_RIGHT and self.lan_active_field != "nick":
                         self._lan_cycle_p2_hero(1)
                     else:
                         ch = getattr(event, "unicode", "")
-                        if ch in "0123456789.:" and len(self.lan_ip_input) < 22:
+                        if self.lan_active_field == "nick":
+                            if ch and ch.isprintable() and ch not in "\r\n\t" and len(self.lan_nick_input) < 16:
+                                self.lan_nick_input += ch
+                                self._save_lan_nick()
+                        elif ch in "0123456789.:" and len(self.lan_ip_input) < 22:
                             self.lan_ip_input += ch
                 elif event.type == pygame.MOUSEMOTION:
                     mx_pos, my_pos = self._mouse_pos(event)
@@ -6549,7 +6736,20 @@ class Game:
                                 break
                 elif event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 0) == 1:
                     mx_pos, my_pos = self._mouse_pos(event)
-                    if lrc["back"].collidepoint(mx_pos, my_pos):
+                    if lrc["nick_box"].collidepoint(mx_pos, my_pos):
+                        self.lan_active_field = "nick"
+                        try:
+                            pygame.key.start_text_input()
+                        except Exception:
+                            pass
+                    elif lrc["ip_box"].collidepoint(mx_pos, my_pos):
+                        self.lan_active_field = "ip"
+                        try:
+                            pygame.key.start_text_input()
+                        except Exception:
+                            pass
+                    elif lrc["back"].collidepoint(mx_pos, my_pos):
+                        self._save_lan_nick()
                         try:
                             pygame.key.stop_text_input()
                         except Exception:
@@ -6601,6 +6801,22 @@ class Game:
                 has_prompt = bool(st_cur and isinstance(st_cur.get("pickup_prompt"), dict) and st_cur["pickup_prompt"].get("item_id"))
                 if event.type == pygame.FINGERDOWN:
                     fpos = self._finger_pos(event)
+                    if self.lan_client_paused:
+                        lpr = self._lan_pause_rects()
+                        if lpr["resume"].inflate(10, 10).collidepoint(fpos[0], fpos[1]):
+                            self.lan_client_paused = False
+                        elif lpr["lobby"].inflate(10, 10).collidepoint(fpos[0], fpos[1]):
+                            self.lan_client_paused = False
+                            stop_computer_audio()
+                            self.touch.reset()
+                            self.state = "LAN_LOBBY"
+                        elif lpr["leave"].inflate(10, 10).collidepoint(fpos[0], fpos[1]):
+                            self.lan_client_paused = False
+                            stop_computer_audio()
+                            self.lan_client.stop()
+                            self.touch.reset()
+                            self.state = "MENU"
+                        continue
                     if has_prompt:
                         _, c_rc, x_rc = self.ui.get_pickup_confirm_rects(self.touch.is_active())
                         if c_rc.inflate(10, 10).collidepoint(fpos[0], fpos[1]):
@@ -6655,9 +6871,10 @@ class Game:
                         if self.quest_manager.log_open:
                             self.quest_manager.log_open = False
                         else:
-                            stop_computer_audio()
+                            self.lan_client_paused = not self.lan_client_paused
                             self.touch.reset()
-                            self.state = "LAN_LOBBY"
+                    elif self.lan_client_paused:
+                        continue
                     elif ev_key == get_keybind("quests") or (ev_key == pygame.K_q and not is_key_bound_to_any(pygame.K_q)):
                         self.quest_manager.log_open = not self.quest_manager.log_open
                     elif ev_key == get_keybind("jump"):
@@ -6685,6 +6902,22 @@ class Game:
                 elif event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 0) == 1:
                     if not self._is_touch_mouse_event(event):
                         mpos = self._mouse_pos(event)
+                        if self.lan_client_paused:
+                            lpr = self._lan_pause_rects()
+                            if lpr["resume"].collidepoint(mpos[0], mpos[1]):
+                                self.lan_client_paused = False
+                            elif lpr["lobby"].collidepoint(mpos[0], mpos[1]):
+                                self.lan_client_paused = False
+                                stop_computer_audio()
+                                self.touch.reset()
+                                self.state = "LAN_LOBBY"
+                            elif lpr["leave"].collidepoint(mpos[0], mpos[1]):
+                                self.lan_client_paused = False
+                                stop_computer_audio()
+                                self.lan_client.stop()
+                                self.touch.reset()
+                                self.state = "MENU"
+                            continue
                         if has_prompt:
                             _, c_rc, x_rc = self.ui.get_pickup_confirm_rects(self.touch.is_active())
                             if c_rc.collidepoint(mpos[0], mpos[1]):
@@ -6720,6 +6953,15 @@ class Game:
                         if self.touch.is_active():
                             self.touch.handle_finger_down(-1, mpos)
                 elif event.type == pygame.MOUSEMOTION:
+                    if self.lan_client_paused:
+                        mpos = self._mouse_pos(event)
+                        lpr = self._lan_pause_rects()
+                        self.lan_pause_hover = -1
+                        for idx_b, bk in enumerate(("resume", "lobby", "leave")):
+                            if lpr[bk].collidepoint(mpos[0], mpos[1]):
+                                self.lan_pause_hover = idx_b
+                                break
+                        continue
                     _lmb_held = bool(getattr(event, "buttons", ())[:1] == (1,))
                     if not self._is_touch_mouse_event(event) and self.touch.is_active() and (_lmb_held or -1 in self.touch.btn_fingers or self.touch.move_finger == -1 or self.touch.aim_finger == -1):
                         self.touch.handle_finger_motion(-1, self._mouse_pos(event))

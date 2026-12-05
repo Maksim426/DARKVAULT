@@ -151,7 +151,7 @@ def _interp_player(prev_p, curr_p, alpha):
     return out
 
 
-def _interp_entity_list(prev_list, curr_list, alpha, max_jump=140.0):
+def _interp_entity_list(prev_list, curr_list, alpha, max_jump=140.0, is_projectile=False):
     if not curr_list or not prev_list:
         return curr_list
     max_jump_sq = max_jump * max_jump
@@ -163,8 +163,27 @@ def _interp_entity_list(prev_list, curr_list, alpha, max_jump=140.0):
                 out.append(ce)
                 continue
             eid = ce.get("id")
-            pe = prev_by_id.get(eid) if eid is not None else (prev_list[idx] if idx < len(prev_list) and len(prev_list) == len(curr_list) else None)
+            if eid is not None:
+                pe = prev_by_id.get(eid)
+            elif not is_projectile and idx < len(prev_list) and len(prev_list) == len(curr_list):
+                pe = prev_list[idx]
+            else:
+                pe = None
             if isinstance(pe, dict) and "x" in pe and "y" in pe and "x" in ce and "y" in ce:
+                if is_projectile:
+                    # Reject reused IDs / freshly respawned projectiles whose travel reset or velocity flipped
+                    if "trav" in pe and "trav" in ce and float(ce["trav"]) + 0.5 < float(pe["trav"]):
+                        out.append(ce)
+                        continue
+                    if "el" in pe and "el" in ce and float(ce["el"]) + 0.5 < float(pe["el"]):
+                        out.append(ce)
+                        continue
+                    pvx, pvy = float(pe.get("vx", 0.0)), float(pe.get("vy", 0.0))
+                    cvx, cvy = float(ce.get("vx", 0.0)), float(ce.get("vy", 0.0))
+                    if (pvx * pvx + pvy * pvy) > 0.25 and (cvx * cvx + cvy * cvy) > 0.25:
+                        if (pvx * cvx + pvy * cvy) < 0.0:
+                            out.append(ce)
+                            continue
                 dx = float(ce["x"]) - float(pe["x"])
                 dy = float(ce["y"]) - float(pe["y"])
                 if (dx * dx + dy * dy) <= max_jump_sq:
@@ -173,11 +192,13 @@ def _interp_entity_list(prev_list, curr_list, alpha, max_jump=140.0):
                     row["y"] = _lerp_num(float(pe["y"]), float(ce["y"]), alpha)
                     if "air_z" in pe and "air_z" in ce:
                         row["air_z"] = _lerp_num(float(pe["air_z"]), float(ce["air_z"]), alpha)
+                    if "trav" in pe and "trav" in ce:
+                        row["trav"] = _lerp_num(float(pe["trav"]), float(ce["trav"]), alpha)
                     out.append(row)
                     continue
             out.append(ce)
         return out
-    if len(prev_list) != len(curr_list):
+    if is_projectile or len(prev_list) != len(curr_list):
         return curr_list
     out = []
     for pe, ce in zip(prev_list, curr_list):
@@ -208,8 +229,8 @@ def interpolate_lan_snapshot(prev_st, curr_st, alpha):
     out["p2"] = _interp_player(prev_st.get("p2"), curr_st.get("p2"), t)
     out["enemies"] = _interp_entity_list(prev_st.get("enemies"), curr_st.get("enemies"), t, max_jump=150.0)
     out["bosses"] = _interp_entity_list(prev_st.get("bosses"), curr_st.get("bosses"), t, max_jump=190.0)
-    out["tears"] = _interp_entity_list(prev_st.get("tears"), curr_st.get("tears"), t, max_jump=110.0)
-    out["eproj"] = _interp_entity_list(prev_st.get("eproj"), curr_st.get("eproj"), t, max_jump=110.0)
+    out["tears"] = _interp_entity_list(prev_st.get("tears"), curr_st.get("tears"), t, max_jump=130.0, is_projectile=True)
+    out["eproj"] = _interp_entity_list(prev_st.get("eproj"), curr_st.get("eproj"), t, max_jump=130.0, is_projectile=True)
     return out
 
 

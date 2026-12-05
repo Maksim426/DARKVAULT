@@ -54,6 +54,8 @@ class TouchControls:
         self.melee_radius = 30
         self.interact_center = (864, 446)
         self.interact_radius = 28
+        self.eclipse_center = (864, 366)
+        self.eclipse_radius = 27
         self.pause_center = (1038, 44)
         self.pause_radius = 26
 
@@ -65,7 +67,9 @@ class TouchControls:
         self.relic_triggered = False
         self.melee_triggered = False
         self.interact_triggered = False
+        self.eclipse_triggered = False
         self.pause_triggered = False
+        self._last_resonance = 0.0
 
         self._ring_cache = {}
         self._knob_cache = {}
@@ -219,6 +223,8 @@ class TouchControls:
         self.melee_radius = radii["melee"]
         self.interact_center = (int(round(centers["interact"][0])), int(round(centers["interact"][1])))
         self.interact_radius = radii["interact"]
+        self.eclipse_radius = max(23, int(self.interact_radius) - 1)
+        self.eclipse_center = (self.interact_center[0], max(84, self.interact_center[1] - (self.interact_radius + self.eclipse_radius + 22)))
         self.pause_center = (int(round(centers["pause"][0])), int(round(centers["pause"][1])))
         self.pause_radius = radii["pause"]
 
@@ -394,6 +400,11 @@ class TouchControls:
             self.interact_triggered = True
             return True
 
+        if self._last_resonance >= 100.0 and self._hit_circle((x, y), self.eclipse_center, self.eclipse_radius + 4):
+            self.btn_fingers[finger_id] = "eclipse"
+            self.eclipse_triggered = True
+            return True
+
         # Direct hit on Move or Aim stick always engages regardless of custom position
         if self.move_finger is None and self._hit_circle((x, y), self.move_base_default, self.stick_radius + 22):
             self.move_finger = finger_id
@@ -468,6 +479,7 @@ class TouchControls:
             "relic": self.relic_triggered,
             "melee": self.melee_triggered,
             "interact": self.interact_triggered,
+            "eclipse": self.eclipse_triggered,
             "pause": self.pause_triggered,
         }
         self.jump_triggered = False
@@ -476,6 +488,7 @@ class TouchControls:
         self.relic_triggered = False
         self.melee_triggered = False
         self.interact_triggered = False
+        self.eclipse_triggered = False
         self.pause_triggered = False
         return actions
 
@@ -752,7 +765,8 @@ class TouchControls:
         self._bomb_badge_cache[key] = surf
         return surf
 
-    def draw(self, screen, player, ui, near_terminal=False):
+    def draw(self, screen, player, ui, near_terminal=False, resonance=0.0):
+        self._last_resonance = clamp(float(resonance or 0.0), 0.0, 100.0)
         self._sync_layout()
         if not self.is_active():
             return
@@ -967,6 +981,47 @@ class TouchControls:
         pygame.draw.line(screen, ifg, (icx, icy - 2), (icx + 5, icy - 2), 2)
         use_lbl = fit_text_surf(ui.font_tiny, _tr("touch_use"), (236, 236, 236) if int_ready else (126, 126, 126), self.interact_radius * 1.55)
         screen.blit(use_lbl, (icx - use_lbl.get_width() // 2, icy + self.interact_radius - use_lbl.get_height() - 2))
+
+        # Eclipse Nova («Затмение») Button — appears with charge ring as resonance builds, glows when ready (100%)
+        res_v = self._last_resonance
+        if res_v >= 1.0:
+            ec_ready = res_v >= 100.0
+            ec_active = "eclipse" in self.btn_fingers.values()
+            ec_surf = self._get_btn_surf(self.eclipse_radius, ec_active, ec_ready)
+            ecx, ecy = self.eclipse_center
+            screen.blit(ec_surf, (ecx - ec_surf.get_width() // 2, ecy - ec_surf.get_height() // 2))
+            arc_r = self.eclipse_radius + 2
+            if ec_ready and not ec_active:
+                pulse = 1 if (pygame.time.get_ticks() // 220) % 2 == 0 else 0
+                pygame.draw.circle(screen, (255, 255, 255), (ecx, ecy), arc_r + 1 + pulse, 2)
+            elif not ec_ready:
+                pygame.draw.arc(
+                    screen,
+                    (225, 225, 225),
+                    pygame.Rect(ecx - arc_r, ecy - arc_r, arc_r * 2, arc_r * 2),
+                    math.pi * 0.5,
+                    math.pi * 0.5 + math.pi * 2.0 * (res_v / 100.0),
+                    2,
+                )
+            efg = (14, 14, 14) if ec_active else ((252, 252, 252) if ec_ready else (156, 156, 156))
+            # Eclipse crescent-sun icon
+            pygame.draw.circle(screen, efg, (ecx, ecy - 2), 8, 2)
+            if ec_ready:
+                pygame.draw.circle(screen, efg, (ecx, ecy - 2), 4)
+                for k in range(4):
+                    ang = k * (math.pi * 0.5)
+                    pygame.draw.line(
+                        screen,
+                        efg,
+                        (int(ecx + math.cos(ang) * 10), int(ecy - 2 + math.sin(ang) * 10)),
+                        (int(ecx + math.cos(ang) * 13), int(ecy - 2 + math.sin(ang) * 13)),
+                        2,
+                    )
+            tag_txt = "NOVA" if GAME_SETTINGS.get("language", "ru") == "en" else "ЗАТМ"
+            if not ec_ready:
+                tag_txt = f"{int(res_v)}%"
+            elbl = fit_text_surf(ui.font_tiny, tag_txt, (255, 255, 255) if ec_ready else (150, 150, 150), self.eclipse_radius * 1.65)
+            screen.blit(elbl, (ecx - elbl.get_width() // 2, ecy + self.eclipse_radius - elbl.get_height() - 1))
 
         # Pause Button (Top-Right)
         p_active = "pause" in self.btn_fingers.values()

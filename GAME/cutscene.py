@@ -152,25 +152,44 @@ class BossCutscene:
             ps = get_particle_surf(p["r"], 226, p["a"])
             screen.blit(ps, (int(p["x"]), int(p["y"])))
 
-        t = min(1.0, self.timer / 28.0)
+        t = min(1.0, self.timer / 26.0)
         ease = 1.0 - (1.0 - t) ** 3
 
+        # Cinematic monochrome letterbox bars sliding in
+        bar_h = int(58 * min(1.0, self.timer / 14.0))
+        pygame.draw.rect(screen, (3, 3, 3), (0, 0, vw, bar_h))
+        pygame.draw.rect(screen, (3, 3, 3), (0, SCREEN_HEIGHT - bar_h, vw, bar_h))
+        pygame.draw.line(screen, (112, 112, 112), (0, bar_h), (vw, bar_h), 1)
+        pygame.draw.line(screen, (112, 112, 112), (0, SCREEN_HEIGHT - bar_h), (vw, SCREEN_HEIGHT - bar_h), 1)
+
         cx_mid = vw // 2
-        hx = int((cx_mid - 340) - (1.0 - ease) * 420)
-        bx = int((cx_mid + 340) + (1.0 - ease) * 420)
+        hx = int((cx_mid - 330) - (1.0 - ease) * 420)
+        bx = int((cx_mid + 330) + (1.0 - ease) * 420)
         cy = SCREEN_HEIGHT // 2
 
         draw_hero_portrait(screen, self.hero_id, hx, cy - 10, scale=2.3)
-        draw_boss_portrait(screen, self.boss_key, bx, cy - 10, scale=2.5)
+        draw_boss_portrait(screen, self.boss_key, bx, cy - 10, scale=2.55, age=self.timer * 0.08)
 
-        vs_surf = render_text_cached(font_big, "VS", (248, 248, 248))
+        # Impact flash ring at the center VS divider
+        pulse_a = int(56 + 26 * math.sin(self.timer * 0.22))
+        vs_gl = get_glow_surf(74, 244, pulse_a)
+        screen.blit(vs_gl, (cx_mid - vs_gl.get_width() // 2, cy - vs_gl.get_height() // 2))
+        vs_surf = render_text_cached(font_big, "VS", (252, 252, 252))
         screen.blit(vs_surf, (cx_mid - vs_surf.get_width() // 2, cy - 28))
 
-        h_lbl = render_text_cached(font_med, self.hero_name, (226, 226, 226))
+        hdr_txt = "BOSS ENCOUNTER" if get_lang() == "en" else "СТРАЖ ЯРУСА"
+        hdr_s = render_text_cached(font_small, f"◆  {hdr_txt}  ◆", (196, 196, 196))
+        screen.blit(hdr_s, (cx_mid - hdr_s.get_width() // 2, max(12, bar_h // 2 - hdr_s.get_height() // 2)))
+
+        h_lbl = render_text_cached(font_med, self.hero_name, (228, 228, 228))
         screen.blit(h_lbl, (hx - h_lbl.get_width() // 2, cy + 98))
 
-        b_lbl = render_text_cached(font_big, self.boss_name, (248, 248, 248))
+        b_lbl = render_text_cached(font_big, self.boss_name, (250, 250, 250))
         screen.blit(b_lbl, (bx - b_lbl.get_width() // 2, cy + 98))
 
-        sub_lbl = render_text_cached(font_small, self.boss_sub, (176, 176, 176))
+        sub_lbl = render_text_cached(font_small, self.boss_sub, (186, 186, 186))
         screen.blit(sub_lbl, (bx - sub_lbl.get_width() // 2, cy + 138))
+
+        skip_txt = "[SPACE / ESC / TAP] SKIP" if get_lang() == "en" else "[ПРОБЕЛ / ESC / ТАП] ПРОПУСТИТЬ"
+        skip_s = render_text_cached(font_small, skip_txt, (142, 142, 142))
+        screen.blit(skip_s, (cx_mid - skip_s.get_width() // 2, SCREEN_HEIGHT - bar_h + max(8, bar_h // 2 - skip_s.get_height() // 2)))

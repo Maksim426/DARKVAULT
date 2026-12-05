@@ -454,29 +454,123 @@ class DevConsole:
         self.hist_idx = -1
 
         tokens = cleaned.split()
-        cmd = tokens[0].lower()
+        raw_cmd = tokens[0].lower()
+        cmd = raw_cmd[1:] if raw_cmd.startswith("/") else raw_cmd
         args = tokens[1:]
         player = game.player
         room = game.current_room
+        is_ru = GAME_SETTINGS.get("language", "ru") == "ru"
 
         if cmd == "help":
-            if not args:
-                self.log("Commands: help, clear, editor [on|off], effect <give|clear|list|enemy>, give, stat, heal,", 205)
-                self.log("          spawn, room, floor, tp, reveal, killall, clearroom, timescale, noclip, hero", 205)
+            helps_ru = {
+                "help": "/help [1|2|3|команда] — Справка по всем командам консоли и примеры.",
+                "gamemode": "/gamemode <survival|creative|god|0|1> — Режим игры (creative = бессмертие, полёт, 99 ресурсов).",
+                "god": "/god [on|off] — Включить/выключить бессмертие (God Mode).",
+                "give": "/give <item_id|random> [кол-во] — Выдать реликвию. Пример: /give random 2",
+                "summon": "/summon <enemy|boss|npc|machine|beggar|pickup> [id] — Призвать сущность в комнату.",
+                "spawn": "/spawn <enemy|boss|pickup|pedestal|npc|machine|beggar|monolith> [id] [x y] — Спавн по координатам.",
+                "spawn_boss": "/spawn_boss [key] — Призвать босса (например /spawn_boss monstro).",
+                "effect": "/effect give <id> [сек] | clear [id] | list | enemy <burn|poison|freeze> [сек]",
+                "stat": "/stat <hp|max_hp|soul|black|coins|bombs|keys|dmg|spd|luck|charge> <знач>",
+                "coins": "/coins <число|+число> — Установить или добавить монеты. Пример: /coins +25",
+                "bombs": "/bombs <число|+число> — Установить или добавить бомбы.",
+                "keys": "/keys <число|+число> — Установить или добавить ключи.",
+                "hearts": "/hearts <число> — Установить полные красные сердца (1..12).",
+                "soul": "/soul <число> — Добавить/задать сердца души.",
+                "damage": "/damage <число> — Задать урон слёз (например /damage 12).",
+                "speed": "/speed <число> — Задать скорость передвижения (например /speed 6.5).",
+                "luck": "/luck <число> — Задать удачу игрока.",
+                "charge": "/charge — Полностью зарядить активную реликвию.",
+                "heal": "/heal — Полностью восстановить здоровье.",
+                "light": "/light <0.3..2.0> — Яркость и топливо фонаря.",
+                "resonance": "/resonance <0..100> — Заряд Резонанса Фонаря (100 = Затмение).",
+                "nova": "/nova — Мгновенно активировать волну Затмения (Eclipse Nova).",
+                "music": "/music <0..7|on|off> — Переключить трек на терминале в комнате.",
+                "nick": "/nick <имя> — Сменить свой ник для локальной игры (до 16 симв.).",
+                "say": "/say <текст> — Показать красивый баннер с сообщением на экране.",
+                "mods": "/mods [list|enable <имя>|disable <имя>] — Управление модами.",
+                "tp": "/tp <x> <y> — Телепортировать игрока внутри комнаты.",
+                "floor": "/floor <номер> — Перейти сразу на нужный ярус (1..99).",
+                "room": "/room <normal|treasure|shop|boss|arcade|library|curse|secret|dice> — Тип комнаты.",
+                "reveal": "/reveal — Открыть всю карту текущего яруса.",
+                "kill": "/kill [player] — Убить всех врагов в комнате (или себя).",
+                "killall": "/killall — Мгновенно зачистить всех врагов и боссов.",
+                "clearroom": "/clearroom — Открыть двери и зачистить комнату.",
+                "fly": "/fly — Включить/выключить полёт над ямами и камнями.",
+                "noclip": "/noclip — Проход сквозь препятствия.",
+                "freeze": "/freeze — Заморозить/разморозить врагов.",
+                "timescale": "/timescale <0.1..4.0> — Скорость времени в игре.",
+                "hero": "/hero <id> — Сменить героя прямо во время забега.",
+                "seed": "/seed — Показать текущий сид подземелья.",
+                "pos": "/pos — Показать координаты игрока, комнаты и яруса.",
+                "editor": "/editor [on|off] — Режим редактора комнат [F2].",
+                "clear": "/clear — Очистить окно консоли.",
+            }
+            helps_en = {
+                "help": "/help [1|2|3|cmd] — Command reference with examples (slash / is optional).",
+                "gamemode": "/gamemode <survival|creative|god|0|1> — Switch mode (creative = god + flight + 99 stock).",
+                "god": "/god [on|off] — Toggle invulnerability.",
+                "give": "/give <item_id|random> [count] — Grant relic(s). Example: /give random 2",
+                "summon": "/summon <enemy|boss|npc|machine|beggar|pickup> [id] — Summon entity.",
+                "spawn": "/spawn <enemy|boss|pickup|pedestal|npc|machine|beggar|monolith> [id] [x y]",
+                "spawn_boss": "/spawn_boss [key] — Spawn a boss immediately (e.g. /spawn_boss monstro).",
+                "effect": "/effect give <id> [sec] | clear [id] | list | enemy <burn|poison|freeze> [sec]",
+                "stat": "/stat <hp|max_hp|soul|black|coins|bombs|keys|dmg|spd|luck|charge> <val>",
+                "coins": "/coins <n|+n> — Set or add coins. Example: /coins +25",
+                "bombs": "/bombs <n|+n> — Set or add bombs.",
+                "keys": "/keys <n|+n> — Set or add keys.",
+                "hearts": "/hearts <n> — Set full red heart containers (1..12).",
+                "soul": "/soul <n> — Set soul heart halves.",
+                "damage": "/damage <val> — Set tear damage (e.g. /damage 12).",
+                "speed": "/speed <val> — Set movement speed (e.g. /speed 6.5).",
+                "luck": "/luck <val> — Set player luck.",
+                "charge": "/charge — Fully charge active relic.",
+                "heal": "/heal — Restore full HP.",
+                "light": "/light <0.3..2.0> — Adjust lantern fuel & brightness.",
+                "resonance": "/resonance <0..100> — Set Lantern Resonance charge.",
+                "nova": "/nova — Trigger Eclipse Nova immediately.",
+                "music": "/music <0..7|on|off> — Control room computer terminal track.",
+                "nick": "/nick <name> — Change your LAN/co-op nickname (max 16 chars).",
+                "say": "/say <text> — Broadcast an in-game banner message.",
+                "mods": "/mods [list|enable <name>|disable <name>] — Manage mods.",
+                "tp": "/tp <x> <y> — Teleport player inside room.",
+                "floor": "/floor <n> — Jump directly to floor n.",
+                "room": "/room <type> — Convert current room type.",
+                "reveal": "/reveal — Reveal full floor minimap.",
+                "kill": "/kill [player] — Slay room enemies (or player).",
+                "killall": "/killall — Slay all enemies and bosses.",
+                "clearroom": "/clearroom — Mark current room cleared & open doors.",
+                "fly": "/fly — Toggle flight over pits/rocks.",
+                "noclip": "/noclip — Toggle noclip.",
+                "freeze": "/freeze — Freeze/unfreeze AI.",
+                "timescale": "/timescale <0.1..4.0> — Scale simulation speed.",
+                "hero": "/hero <id> — Swap hero mid-run.",
+                "seed": "/seed — Show active dungeon seed.",
+                "pos": "/pos — Show player coords, room coord, and floor.",
+                "editor": "/editor [on|off] — Toggle live Room Editor [F2].",
+                "clear": "/clear — Clear console log.",
+            }
+            hmap = helps_ru if is_ru else helps_en
+            if not args or args[0] in ("1", "2", "3"):
+                page = args[0] if args else "1"
+                if page == "1":
+                    self.log("--- СПРАВКА 1/3 (Игрок и Ресурсы) ---  [/help 2 | /help <команда>]" if is_ru else "--- HELP 1/3 (Player & Loot) ---  [/help 2 | /help <cmd>]", 242)
+                    self.log("  /gamemode  /god  /heal  /hearts  /soul  /damage  /speed  /luck  /charge", 210)
+                    self.log("  /coins  /bombs  /keys  /give  /effect  /stat  /hero  /fly  /noclip", 210)
+                    self.log("  Пример: /gamemode creative | /coins +50 | /give random 2" if is_ru else "  Example: /gamemode creative | /coins +50 | /give random 2", 168)
+                elif page == "2":
+                    self.log("--- СПРАВКА 2/3 (Мир, Бой и Свет) ---  [/help 3 | /help <команда>]" if is_ru else "--- HELP 2/3 (World, Combat & Light) ---  [/help 3 | /help <cmd>]", 242)
+                    self.log("  /summon  /spawn  /spawn_boss  /kill  /killall  /clearroom  /freeze", 210)
+                    self.log("  /floor  /room  /tp  /reveal  /light  /resonance  /nova  /timescale", 210)
+                    self.log("  Пример: /floor 5 | /resonance 100 | /nova | /spawn_boss monstro" if is_ru else "  Example: /floor 5 | /resonance 100 | /nova | /spawn_boss monstro", 168)
+                else:
+                    self.log("--- СПРАВКА 3/3 (Сеть, Музыка и Моды) ---  [/help 1 | /help <команда>]" if is_ru else "--- HELP 3/3 (LAN, Audio & Mods) ---  [/help 1 | /help <cmd>]", 242)
+                    self.log("  /nick  /say  /music  /mods  /editor  /coop  /seed  /pos  /stats  /clear", 210)
+                    self.log("  /restart  /menu  /sound  /lang  /screen  /unlock_all  /reload  /dump", 210)
+                    self.log("  Совет: знак '/' перед командой необязателен (help = /help)." if is_ru else "  Tip: leading '/' is optional (help = /help).", 168)
             else:
-                sub = args[0].lower()
-                helps = {
-                    "editor": "editor [on|off] — Unlock/toggle live Room Editor mode [F2].",
-                    "effect": "effect give <id> [sec] | effect clear [id] | effect list | effect enemy <burn|poison|freeze|weaken|bleed> [sec]",
-                    "give": "give <item_id|random> [count] — Grant relic(s) immediately.",
-                    "stat": "stat <hp|max_hp|soul|black|coins|bombs|keys|dmg|spd|luck|charge> <val>",
-                    "spawn": "spawn <enemy|boss|pickup|pedestal|npc|machine|beggar|monolith> [id] [x y]",
-                    "room": "room <type> — Convert current room type & palette.",
-                    "floor": "floor <n> — Jump directly to floor n.",
-                    "tp": "tp <x> <y> — Teleport player inside room.",
-                    "timescale": "timescale <0.1..4.0> — Scale game simulation speed.",
-                }
-                self.log(helps.get(sub, f"Usage: {sub}"), 220)
+                sub = args[0].lower().lstrip("/")
+                self.log(hmap.get(sub, f"/{sub} — нет описания. Введите /help 1..3" if is_ru else f"/{sub} — no details. Type /help 1..3"), 225)
             return
 
         if cmd == "clear":
@@ -1063,7 +1157,225 @@ class DevConsole:
                 self.log(f"Terminated {cnt} entities in current room.", 235)
             return
 
-        self.log(f"Unknown command '{cmd}'. Type 'help'.", 160)
+        def _parse_rel_int(cur_v, tok, lo=0, hi=999):
+            s = str(tok).strip()
+            if s.startswith("+"):
+                return int(max(lo, min(hi, cur_v + int(s[1:]))))
+            if s.startswith("-"):
+                return int(max(lo, min(hi, cur_v - int(s[1:]))))
+            return int(max(lo, min(hi, int(s))))
+
+        if cmd in ("gamemode", "gm"):
+            if not args:
+                self.log("Usage: /gamemode <survival|creative|god|0|1>", 200)
+                return
+            m = args[0].lower()
+            if m in ("creative", "c", "1", "god"):
+                player.god_mode = True
+                player.has_flight = True
+                player.coins = max(player.coins, 99)
+                player.bombs = max(player.bombs, 99)
+                player.keys = max(player.keys, 99)
+                player.hp = player.max_hp
+                player.active_charge = player.max_charge
+                self.log("Режим CREATIVE/GOD включён (бессмертие, полёт, 99 ресурсов)." if is_ru else "Gamemode set to CREATIVE (god, flight, 99 resources).", 246)
+            elif m in ("survival", "s", "0"):
+                player.god_mode = False
+                player.has_flight = False
+                self.log("Режим SURVIVAL включён." if is_ru else "Gamemode set to SURVIVAL.", 236)
+            else:
+                self.log("Unknown mode. Use: survival (0) or creative (1).", 175)
+            return
+
+        if cmd == "god":
+            want = (not getattr(player, "god_mode", False)) if not args else (args[0].lower() in ("on", "1", "true"))
+            player.god_mode = want
+            self.log(f"God Mode: {'ON' if want else 'OFF'}", 244)
+            return
+
+        if cmd == "summon":
+            if not args:
+                self.log("Usage: /summon <enemy|boss|npc|machine|beggar|pickup|pedestal> [id]", 200)
+                return
+            self.execute("spawn " + " ".join(args), game)
+            return
+
+        if cmd == "spawn_boss":
+            bkey = args[0].lower() if args else "monstro"
+            self.execute(f"spawn boss {bkey}", game)
+            return
+
+        if cmd in ("coins", "bombs", "keys"):
+            if not args:
+                self.log(f"{cmd} = {getattr(player, cmd, 0)}", 220)
+                return
+            try:
+                nv = _parse_rel_int(int(getattr(player, cmd, 0)), args[0], 0, 999)
+                setattr(player, cmd, nv)
+                self.log(f"{cmd} -> {nv}", 242)
+            except Exception:
+                self.log(f"Usage: /{cmd} <number|+number>", 175)
+            return
+
+        if cmd == "hearts":
+            if not args:
+                self.log(f"HP: {player.hp}/{player.max_hp}", 220)
+                return
+            try:
+                h_full = max(1, min(12, int(args[0])))
+                player.max_hp = h_full * 2
+                player.hp = player.max_hp
+                self.log(f"Hearts -> {h_full} ({player.hp}/{player.max_hp})", 242)
+            except Exception:
+                self.log("Usage: /hearts <1..12>", 175)
+            return
+
+        if cmd == "soul":
+            try:
+                nv = _parse_rel_int(int(getattr(player, "soul_hp", 0)), args[0] if args else "+2", 0, 24)
+                player.soul_hp = nv
+                self.log(f"Soul HP -> {nv}", 242)
+            except Exception:
+                self.log("Usage: /soul <n|+n>", 175)
+            return
+
+        if cmd in ("damage", "dmg"):
+            try:
+                player.damage = max(0.5, min(200.0, float(args[0])))
+                self.log(f"Damage -> {player.damage:.2f}", 242)
+            except Exception:
+                self.log("Usage: /damage <value>", 175)
+            return
+
+        if cmd in ("speed", "spd"):
+            try:
+                player.speed = max(1.0, min(14.0, float(args[0])))
+                self.log(f"Speed -> {player.speed:.2f}", 242)
+            except Exception:
+                self.log("Usage: /speed <value>", 175)
+            return
+
+        if cmd == "luck":
+            try:
+                player.luck = max(-10.0, min(50.0, float(args[0])))
+                self.log(f"Luck -> {player.luck:.1f}", 242)
+            except Exception:
+                self.log("Usage: /luck <value>", 175)
+            return
+
+        if cmd == "charge":
+            if hasattr(player, "recharge_active"):
+                player.recharge_active(True)
+            else:
+                player.active_charge = player.max_charge
+            self.log("Active relic fully charged.", 244)
+            return
+
+        if cmd == "light":
+            try:
+                val = max(0.25, min(2.2, float(args[0]) if args else 1.4))
+                player.lantern_fuel = val
+                player.lantern_bonus = max(1.0, val)
+                self.log(f"Lantern light -> {val:.2f}", 242)
+            except Exception:
+                self.log("Usage: /light <0.3..2.0>", 175)
+            return
+
+        if cmd == "resonance":
+            try:
+                val = max(0.0, min(100.0, float(args[0]) if args else 100.0))
+                game.resonance = val
+                self.log(f"Resonance -> {val:.0f}%", 244)
+            except Exception:
+                self.log("Usage: /resonance <0..100>", 175)
+            return
+
+        if cmd == "nova":
+            game.resonance = 100.0
+            if hasattr(game, "trigger_eclipse_nova"):
+                game.trigger_eclipse_nova(player)
+                self.log("Eclipse Nova unleashed!", 252)
+            else:
+                self.log("Eclipse Nova charged to 100%.", 240)
+            return
+
+        if cmd == "music":
+            terms = [m for m in getattr(room, "machines", []) if getattr(m, "kind", "") == "computer_terminal"] if room else []
+            if not terms:
+                self.log("В этой комнате нет музыкального терминала." if is_ru else "No computer terminal in this room.", 185)
+                return
+            t_mac = terms[0]
+            if not args:
+                t_mac.playing = True
+                t_mac.track_idx = (int(t_mac.track_idx) + 1) % 8
+            elif args[0].lower() in ("off", "stop", "0ff"):
+                t_mac.playing = False
+            elif args[0].lower() in ("on", "play"):
+                t_mac.playing = True
+            else:
+                try:
+                    t_mac.track_idx = int(args[0]) % 8
+                    t_mac.playing = True
+                except Exception:
+                    self.log("Usage: /music <0..7|on|off>", 175)
+                    return
+            self.log(f"Terminal track: #{t_mac.track_idx} ({'PLAY' if t_mac.playing else 'OFF'})", 238)
+            return
+
+        if cmd == "nick":
+            if not args:
+                cur_n = game._get_lan_nick("Player") if hasattr(game, "_get_lan_nick") else "Player"
+                self.log(f"Nickname: {cur_n}", 230)
+                return
+            new_n = " ".join(args).strip()[:16]
+            game.lan_nick_input = new_n
+            if hasattr(game, "_save_lan_nick"):
+                game._save_lan_nick()
+            else:
+                GAME_SETTINGS["lan_nickname"] = new_n
+            self.log(f"Ник изменён на: {new_n}" if is_ru else f"Nickname set to: {new_n}", 246)
+            return
+
+        if cmd == "say":
+            msg_txt = " ".join(args).strip()
+            if not msg_txt:
+                self.log("Usage: /say <message>", 185)
+                return
+            if hasattr(game, "ui") and hasattr(game.ui, "show_banner"):
+                game.ui.show_banner(msg_txt[:48], "CHAT", duration=140.0)
+            self.log(f"[CHAT] {msg_txt}", 250)
+            return
+
+        if cmd == "mods":
+            mm = getattr(game, "mod_manager", None)
+            if mm is None:
+                self.log("ModManager unavailable.", 170)
+                return
+            sub_m = args[0].lower() if args else "list"
+            if sub_m == "list":
+                files = mm.scan_mods()
+                en_set = {m.filename for m in mm.loaded_mods}
+                self.log(f"Mods ({len(en_set)}/{len(files)} ON): " + ", ".join(f"{'[ON]' if f in en_set else '[off]'}{f}" for f in files[:10]), 220)
+            elif sub_m in ("enable", "disable") and len(args) >= 2:
+                target = args[1]
+                want_on = (sub_m == "enable")
+                mm.enabled_map[target] = want_on
+                mm._save_enabled_map()
+                mm.load_all()
+                self.log(f"Mod {target} -> {'ENABLED' if want_on else 'DISABLED'}", 242)
+            else:
+                self.log("Usage: /mods [list|enable <file>|disable <file>]", 185)
+            return
+
+        if cmd == "pos":
+            self.log(
+                f"Pos: ({player.x:.0f}, {player.y:.0f}) | Room: {getattr(game, 'current_coord', (0,0))} "
+                f"({getattr(room, 'room_type', '?')}) | Floor: {getattr(game, 'floor_level', 1)} | Seed: {getattr(game, 'run_seed', '-')}",
+                232,
+            )
+            return
+
+        self.log(f"Unknown command '/{cmd}'. Type '/help' (1..3)." if not is_ru else f"Неизвестная команда '/{cmd}'. Введите '/help' (1..3).", 165)
 
     def handle_event(self, event, game):
         if event.type == pygame.KEYDOWN:

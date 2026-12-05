@@ -235,6 +235,72 @@ CHRONICLE_CHAPTERS = [
             "who step into morning eventually hear the basement terminal humming again—and descend one more time."
         ),
     },
+    {
+        "id": "ch13",
+        "title": "Глава XIII. Первый Фонарщик",
+        "title_en": "Chapter XIII. The First Lamplighter",
+        "body": (
+            "Задолго до того, как Подвал провалился в бездну, его залы охранял орден Фонарщиков. Они не носили щитов — лишь "
+            "толстое кварцевое стекло, внутри которого тлела капля пойманного рассвета. Когда город наверху погас в ночь "
+            "Большого Затмения, последний магистр запер врата изнутри, чтобы тьма не выбралась наружу. Его капюшон и посох "
+            "до сих пор видят странники на нижних ярусах."
+        ),
+        "body_en": (
+            "Long before the Vault sank into the abyss, the Order of Lamplighters patrolled its stone corridors. They carried no "
+            "shields—only thick quartz cages holding a drop of captured dawn. When the surface city died during the Great Eclipse, "
+            "the last grandmaster sealed the gates from within to trap the dark below. Wanderers still glimpse his hooded cloak "
+            "and hanging iron lantern among the deeper floors."
+        ),
+    },
+    {
+        "id": "ch14",
+        "title": "Глава XIV. Поющий Терминал",
+        "title_en": "Chapter XIV. The Singing Terminal",
+        "body": (
+            "Старый монохромный компьютер в угловой нише старше всех реликвий подземелья. Его кабель уходит глубоко в кладку "
+            "и, если верить шёпоту Бледного Странника, тянется до самого ядра Шеола. Восемь магнитных лент в его памяти "
+            "хранят голоса и мелодии прежнего мира. Когда терминал включается, даже эхо подземелья стихает, уступая место "
+            "чистому сигналу."
+        ),
+        "body_en": (
+            "The monochrome terminal resting in the corner stone plinth predates every relic in the crypt. Its conduit cable "
+            "disappears straight into solid masonry—running, if the Pale Wanderer is believed, all the way to the core of Sheol. "
+            "Eight magnetic tapes inside preserve melodies from a vanished world. Whenever a track plays, the dungeon's own echo "
+            "falls silent to make room for the signal."
+        ),
+    },
+    {
+        "id": "ch15",
+        "title": "Глава XV. Резонанс Затмения",
+        "title_en": "Chapter XV. Resonance of the Eclipse",
+        "body": (
+            "Каждая побеждённая тень оставляет в воздухе невидимую искру пепла. Фонарь Корвина впитывает эти искры, пока "
+            "стекло не начинает звенеть от перегрузки. Стоит высвободить накопленный резонанс — и по залу прокатывается "
+            "белая волна Затмения, сжигающая вражеские снаряды и отбрасывающая саму смерть на шаг назад. В отчаянный миг "
+            "полный фонарь способен вспыхнуть сам, спасая хозяина от последнего удара."
+        ),
+        "body_en": (
+            "Every fallen shadow leaves a silent spark of ash drifting in the chamber air. Your lantern drinks those sparks until "
+            "its quartz glass hums with tension. Release a full charge and an Eclipse Nova sweeps the room, erasing incoming volleys "
+            "and forcing death back a step. At the brink of collapse, a fully charged lamp can even ignite on its own to spare its bearer."
+        ),
+    },
+    {
+        "id": "ch16",
+        "title": "Глава XVI. Пакт Двух Фонарей",
+        "title_en": "Chapter XVI. Pact of Two Lanterns",
+        "body": (
+            "Хроника утверждает, что одиночка слышит в темноте лишь собственные шаги, а двое начинают слышать пульс самого "
+            "подземелья. Когда два путника спускаются по локальной нити связи, их имена высекаются в светящемся воздухе над "
+            "капюшонами, чтобы в пылу битвы не перепутать союзника с двойником-мимиком. Пока горит хотя бы один фонарь, "
+            "история не окончена."
+        ),
+        "body_en": (
+            "The ledger writes that a lone traveler hears only footsteps in the dark, while two begin to hear the Vault's heartbeat. "
+            "When two wanderers descend together across a linked wire, their names shimmer above their hoods so no mimic can deceive "
+            "them in the chaos of battle. As long as even one lantern remains lit, the chronicle is not over."
+        ),
+    },
 ]
 
 ENEMY_LORE_CUSTOM = {
@@ -1083,7 +1149,7 @@ class ChronicleScreen:
 
     def _chapter_rects(self):
         ox = get_world_offset_x()
-        return [pygame.Rect(ox + 102, 130 + i * 40, 344, 34) for i in range(len(CHRONICLE_CHAPTERS))]
+        return [pygame.Rect(ox + 102, 124 + i * 30, 344, 26) for i in range(len(CHRONICLE_CHAPTERS))]
 
     def _back_rect(self):
         ox = get_world_offset_x()

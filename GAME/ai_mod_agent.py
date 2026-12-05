@@ -184,6 +184,11 @@ class AIModAgentClient:
             "  def on_run_start(api, game, player): ...\n"
             "  def on_room_enter(api, game, room, player): ...\n"
             "  def on_update(api, game, dt): ...\n"
+            "Extra Game Attributes:\n"
+            "  game.resonance (0..100), game.trigger_eclipse_nova(player), player.lantern_fuel,\n"
+            "  player.damage, player.speed, player.luck, player.coins, player.bombs, player.keys,\n"
+            "  player.hp, player.max_hp, player.soul_hp, player.black_hp, player.has_flight.\n"
+            "  Files can be shared as .dvmod or .py.\n"
             "Rules:\n"
             "- Only use standard Python + pygame + DarkVault api methods.\n"
             "- Write defensive, crash-proof code checking getattr/None.\n"
@@ -355,7 +360,123 @@ class AIModAgentClient:
         except Exception as exc:
             raise RuntimeError(f"API Error ({self.provider}): {exc}")
 
+    def generate_offline_mod(self, prompt_text, action="generate", current_code="", lang="ru"):
+        """Produce a clean, syntax-valid DarkVault mod or code analysis offline when no API key is set."""
+        p = str(prompt_text or "").strip()
+        pl = p.lower()
+        if action == "explain":
+            ok, err, line_no = validate_python_syntax(current_code)
+            hooks = [h for h in ("on_register", "on_run_start", "on_room_enter", "on_update") if f"def {h}(" in (current_code or "")]
+            if lang == "ru":
+                syn = "Синтаксис Python: OK." if ok else f"Ошибка синтаксиса (строка {line_no}): {err}"
+                return (
+                    f"[Локальный анализ кода]\n{syn}\n"
+                    f"Найденные хуки DarkVault: {', '.join(hooks) if hooks else 'нет (добавьте on_register / on_room_enter)'}.\n"
+                    f"Строк кода: {len((current_code or '').splitlines())}.\n"
+                    f"Совет: используйте getattr() при обращении к полям player/game и сохраняйте мод в .dvmod для быстрого импорта."
+                )
+            syn = "Python syntax: OK." if ok else f"Syntax error (line {line_no}): {err}"
+            return (
+                f"[Offline Code Analysis]\n{syn}\n"
+                f"Detected DarkVault hooks: {', '.join(hooks) if hooks else 'none (add on_register / on_room_enter)'}.\n"
+                f"Lines: {len((current_code or '').splitlines())}.\n"
+                f"Tip: guard player/game attributes with getattr() and export as .dvmod for one-click import."
+            )
+
+        if any(k in pl for k in ("геро", "персонаж", "hero", "character")):
+            return (
+                "MOD_NAME = 'Noir Phantom Hero'\n"
+                "MOD_DESC = 'Добавляет нового монохромного героя — Призрака Фонаря.'\n"
+                "MOD_AUTHOR = 'DarkVault AI Agent'\n\n"
+                "def on_register(api):\n"
+                "    api.add_hero({\n"
+                "        'id': 'ai_phantom',\n"
+                "        'name': 'Фантом',\n"
+                "        'name_en': 'Phantom',\n"
+                "        'hp': 4,\n"
+                "        'soul_hp': 4,\n"
+                "        'damage': 4.8,\n"
+                "        'speed': 4.6,\n"
+                "        'fire_delay': 10.5,\n"
+                "        'color_body': (236, 236, 236),\n"
+                "        'color_cloak': (42, 42, 42),\n"
+                "        'color_accent': (255, 255, 255),\n"
+                "    })\n"
+            )
+        if any(k in pl for k in ("затмен", "резонанс", "eclipse", "nova", "фонар", "lantern")):
+            return (
+                "MOD_NAME = 'Eclipse Lantern Surge'\n"
+                "MOD_DESC = 'Ускоряет заряд Резонанса Фонаря и усиливает свет при входе в комнату.'\n"
+                "MOD_AUTHOR = 'DarkVault AI Agent'\n\n"
+                "def on_register(api):\n"
+                "    api.add_item({\n"
+                "        'id': 'ai_eclipse_lens',\n"
+                "        'name': 'Линза Затмения',\n"
+                "        'name_en': 'Eclipse Lens',\n"
+                "        'desc': 'Быстрый заряд Затмения и +0.8 к урону.',\n"
+                "        'desc_en': 'Faster Eclipse charge and +0.8 DMG.',\n"
+                "        'type': 'passive',\n"
+                "        'dmg_add': 0.8,\n"
+                "    })\n\n"
+                "def on_room_enter(api, game, room, player):\n"
+                "    cur = float(getattr(game, 'resonance', 0.0))\n"
+                "    game.resonance = min(100.0, cur + 18.0)\n"
+                "    if player is not None:\n"
+                "        player.lantern_fuel = min(1.5, float(getattr(player, 'lantern_fuel', 1.0)) + 0.15)\n"
+            )
+        if any(k in pl for k in ("босс", "boss", "сложн", "hard", "хард")):
+            return (
+                "MOD_NAME = 'Abyssal Boss Pact'\n"
+                "MOD_DESC = 'Усиливает награду и урон игрока при встрече с боссом.'\n"
+                "MOD_AUTHOR = 'DarkVault AI Agent'\n\n"
+                "def on_room_enter(api, game, room, player):\n"
+                "    if room is not None and getattr(room, 'room_type', '') == 'boss' and not getattr(room, 'cleared', False):\n"
+                "        if player is not None:\n"
+                "            player.soul_hp = int(getattr(player, 'soul_hp', 0)) + 2\n"
+                "            player.damage = float(getattr(player, 'damage', 3.5)) + 0.5\n"
+            )
+        if any(k in pl for k in ("хил", "леч", "вампир", "heal", "hp", "сердц", "lifesteal")):
+            return (
+                "MOD_NAME = 'Ashen Recovery Relic'\n"
+                "MOD_DESC = 'Восстанавливает здоровье и даёт монеты при исследовании новых комнат.'\n"
+                "MOD_AUTHOR = 'DarkVault AI Agent'\n\n"
+                "_seen_rooms = set()\n\n"
+                "def on_run_start(api, game, player):\n"
+                "    _seen_rooms.clear()\n\n"
+                "def on_room_enter(api, game, room, player):\n"
+                "    if room is None or player is None:\n"
+                "        return\n"
+                "    key = (getattr(game, 'floor_level', 1), getattr(room, 'coord', (0, 0)))\n"
+                "    if key not in _seen_rooms:\n"
+                "        _seen_rooms.add(key)\n"
+                "        if len(_seen_rooms) % 3 == 0 and player.hp < player.max_hp:\n"
+                "            player.hp = min(player.max_hp, player.hp + 1)\n"
+            )
+        safe_title = (p[:32] if p else "Custom Noir Relic").replace("'", "")
+        return (
+            f"MOD_NAME = '{safe_title}'\n"
+            "MOD_DESC = 'Пользовательский мод, созданный встроенным ИИ-агентом DarkVault.'\n"
+            "MOD_AUTHOR = 'DarkVault AI Agent'\n\n"
+            "def on_register(api):\n"
+            "    api.add_item({\n"
+            "        'id': 'ai_custom_relic',\n"
+            f"        'name': '{safe_title}',\n"
+            f"        'name_en': '{safe_title}',\n"
+            "        'desc': '+1.0 к урону, +0.4 к скорости и +3 монеты на старте.',\n"
+            "        'desc_en': '+1.0 DMG, +0.4 SPD, and +3 starting coins.',\n"
+            "        'type': 'passive',\n"
+            "        'dmg_add': 1.0,\n"
+            "        'speed_add': 0.4,\n"
+            "    })\n\n"
+            "def on_run_start(api, game, player):\n"
+            "    if player is not None:\n"
+            "        player.coins = int(getattr(player, 'coins', 0)) + 3\n"
+            "        player.damage = float(getattr(player, 'damage', 3.5)) + 0.6\n"
+        )
+
     def run_action(self, prompt_text, action="generate", current_code="", filename="", diagnostics="", lang="ru"):
+        if not str(self.api_key or "").strip() and not str(self.endpoint or "").strip():
+            return self.generate_offline_mod(prompt_text, action=action, current_code=current_code, lang=lang)
         sys_p = self.build_system_prompt(action=action, lang=lang)
         user_m = self._build_user_message(
             prompt_text,

@@ -108,6 +108,7 @@ class SoundBank:
         self._music_playing_ready = False
         self._computer_track_idx = -1
         self._computer_playing = False
+        self._computer_gain = 0.0
         self._pending_target_computer_idx = None
         self._pending_target_music_key = None
         self._sample_rate = 22050
@@ -889,6 +890,12 @@ class SoundBank:
                 self._prewarm_event.set()
         return None
 
+    def _bgm_duck_volume(self):
+        if self._computer_playing and self._computer_gain > 0.01:
+            # Smoothly fade OST completely out once terminal audio is clearly audible so tracks never clash.
+            return clamp(1.0 - self._computer_gain * 4.6, 0.0, 1.0)
+        return 1.0
+
     def update_music(self, mode="none"):
         if not self.enabled:
             return
@@ -901,6 +908,7 @@ class SoundBank:
                 return self._get_or_request_computer_track(m_track - 1)
             return self._get_or_request_music_track(target)
 
+        bgm_vol = self._bgm_duck_volume()
         track_changed = (m_track != self._active_music_track)
         if target == self._music_mode and not track_changed:
             if target != "none" and self._music_channel is not None:
@@ -909,9 +917,12 @@ class SoundBank:
                     if (not self._music_playing_ready) or (not busy):
                         trk = _get_track()
                         if trk is not None:
+                            self._music_channel.stop()
                             self._music_channel.play(trk, loops=-1)
-                            self._music_channel.set_volume(1.0, 1.0)
+                            self._music_channel.set_volume(bgm_vol, bgm_vol)
                             self._music_playing_ready = True
+                    else:
+                        self._music_channel.set_volume(bgm_vol, bgm_vol)
                 except Exception:
                     pass
             return
@@ -925,7 +936,7 @@ class SoundBank:
             self._music_channel.stop()
             if trk is not None:
                 self._music_channel.play(trk, loops=-1)
-                self._music_channel.set_volume(1.0, 1.0)
+                self._music_channel.set_volume(bgm_vol, bgm_vol)
                 self._music_playing_ready = True
         except Exception:
             pass
@@ -938,6 +949,7 @@ class SoundBank:
                 pass
         self._computer_playing = False
         self._computer_track_idx = -1
+        self._computer_gain = 0.0
         if self._music_channel is not None:
             try:
                 self._music_channel.set_volume(1.0, 1.0)
@@ -997,9 +1009,10 @@ class SoundBank:
                 self._computer_channel.play(trk, loops=-1)
                 self._computer_track_idx = idx
                 self._computer_playing = True
+            self._computer_gain = float(gain)
             self._computer_channel.set_volume(left, right)
             if self._music_channel is not None:
-                bgm_vol = clamp(1.0 - gain * 0.68, 0.25, 1.0)
+                bgm_vol = self._bgm_duck_volume()
                 self._music_channel.set_volume(bgm_vol, bgm_vol)
         except Exception:
             pass

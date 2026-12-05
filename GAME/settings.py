@@ -1903,48 +1903,54 @@ def get_stone_grain_overlay(w, h, seed=1, contrast=18):
 
 
 def _draw_projected_shadow_wedge(surf, x, y, base_w, base_h, dx, dy, length, alpha):
-    """Draw a tapered directional cast-shadow polygon away from a light source (not a flat circle)."""
+    """Draw a smooth, rounded teardrop/capsule directional cast shadow hugging the entity's feet."""
     if length < 3.0 or alpha < 10:
         return
     a = int(clamp(round(alpha), 0, 175))
-    # Perpendicular axis for base width at entity feet
+    # Perpendicular axis for elliptical footprint width at entity feet
     px = -dy
     py = dx
     hw = max(4.0, base_w * 0.44)
-    tip_hw = hw * 0.62
-    bx = x
-    by = y + 1.0
+    hh = max(2.5, base_h * 0.46)
+    tip_hw = hw * 0.56
+    bx = float(x)
+    by = float(y)
     ex = bx + dx * length
-    ey = by + dy * length * 0.76
-    mx = bx + dx * (length * 0.54)
-    my = by + dy * (length * 0.54) * 0.76
-    mid_hw = hw * 0.90
-    # Outer soft penumbra polygon
-    pen_a = max(6, int(a * 0.48))
-    pen_pts = [
-        (bx - px * (hw * 1.08), by - py * (hw * 0.62)),
-        (mx - px * (mid_hw * 1.16), my - py * (mid_hw * 0.66)),
-        (ex - px * (tip_hw * 1.18), ey - py * (tip_hw * 0.62)),
-        (ex + dx * (length * 0.16), ey + dy * (length * 0.12)),
-        (ex + px * (tip_hw * 1.18), ey + py * (tip_hw * 0.62)),
-        (mx + px * (mid_hw * 1.16), my + py * (mid_hw * 0.66)),
-        (bx + px * (hw * 1.08), by + py * (hw * 0.62)),
-    ]
-    # Core directional umbra polygon (shorter and crisper)
-    cx_end = bx + dx * (length * 0.68)
-    cy_end = by + dy * (length * 0.68) * 0.76
-    umb_pts = [
-        (bx - px * (hw * 0.86), by - py * (hw * 0.50)),
-        (cx_end - px * (tip_hw * 0.78), cy_end - py * (tip_hw * 0.44)),
-        (cx_end + dx * (length * 0.08), cy_end + dy * (length * 0.06)),
-        (cx_end + px * (tip_hw * 0.78), cy_end + py * (tip_hw * 0.44)),
-        (bx + px * (hw * 0.86), by + py * (hw * 0.50)),
-    ]
+    ey = by + dy * length * 0.72
+    cx_end = bx + dx * (length * 0.66)
+    cy_end = by + dy * (length * 0.66) * 0.72
+
+    def _build_capsule_poly(rx0, ry0, tip_x, tip_y, r_tip, tip_ext):
+        pts = []
+        # Rounded heel arc curving tightly behind feet (no flat square base!)
+        for k in range(5):
+            ang = math.pi * (0.5 + 0.25 * k)  # +90° .. +270° (back side)
+            ca, sa = math.cos(ang), math.sin(ang)
+            pts.append((
+                int(round(bx + dx * (ca * ry0) + px * (sa * rx0))),
+                int(round(by + dy * (ca * ry0 * 0.72) + py * (sa * rx0 * 0.58))),
+            ))
+        # Tapered mid waist -> rounded tip arc -> opposite waist
+        mx = (bx + tip_x) * 0.52
+        my = (by + tip_y) * 0.52
+        rm = (rx0 + r_tip) * 0.52
+        pts.append((int(round(mx - px * rm)), int(round(my - py * rm * 0.58))))
+        for k in range(5):
+            ang = math.pi * (-0.5 + 0.25 * k)  # -90° .. +90° (front tip)
+            ca, sa = math.cos(ang), math.sin(ang)
+            pts.append((
+                int(round(tip_x + dx * (ca * tip_ext) + px * (sa * r_tip))),
+                int(round(tip_y + dy * (ca * tip_ext * 0.72) + py * (sa * r_tip * 0.58))),
+            ))
+        pts.append((int(round(mx + px * rm)), int(round(my + py * rm * 0.58))))
+        return pts
+
+    pen_a = max(6, int(a * 0.44))
+    pen_pts = _build_capsule_poly(hw * 1.06, hh * 0.96, ex, ey, tip_hw * 1.12, max(3.5, length * 0.14))
+    umb_pts = _build_capsule_poly(hw * 0.84, hh * 0.78, cx_end, cy_end, tip_hw * 0.72, max(2.5, length * 0.10))
     try:
-        ip_pen = [(int(round(qx)), int(round(qy))) for qx, qy in pen_pts]
-        ip_umb = [(int(round(qx)), int(round(qy))) for qx, qy in umb_pts]
-        pygame.gfxdraw.filled_polygon(surf, ip_pen, (0, 0, 0, pen_a))
-        pygame.gfxdraw.filled_polygon(surf, ip_umb, (0, 0, 0, a))
+        pygame.gfxdraw.filled_polygon(surf, pen_pts, (0, 0, 0, pen_a))
+        pygame.gfxdraw.filled_polygon(surf, umb_pts, (0, 0, 0, a))
     except Exception:
         pass
 

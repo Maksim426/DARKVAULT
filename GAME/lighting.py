@@ -539,17 +539,17 @@ class LightingSystem:
             if not getattr(sk, "alive", True):
                 continue
             ocx = float(sk.x)
-            ocy = float(sk.y) + 8.0
-            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 14.0 * psx, 10.0 * psy, steps=8)
-            casters.append((ocx, ocy, pts, 1.02, 0.74))
+            ocy = float(sk.y) + 12.0
+            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 11.0 * psx, 6.5 * psy, steps=14)
+            casters.append((ocx, ocy, pts, 0.74, 0.46))
 
         for bg in getattr(room, "beggars", ()):
             if not getattr(bg, "alive", True):
                 continue
             ocx = float(bg.x)
-            ocy = float(bg.y) + 7.0
-            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 12.0 * psx, 8.0 * psy, steps=8)
-            casters.append((ocx, ocy, pts, 0.92, 0.70))
+            ocy = float(bg.y) + 11.0
+            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 9.5 * psx, 6.0 * psy, steps=14)
+            casters.append((ocx, ocy, pts, 0.68, 0.42))
 
         return casters
 
@@ -670,6 +670,85 @@ class LightingSystem:
         scaled_sh = scale_fn(self.shadow_buf, (self.lw, self.lh))
         self.light_buf.blit(scaled_sh, (0, 0), special_flags=mult_flag)
 
+    def render_floor_shadows(
+        self,
+        screen,
+        focus_x,
+        focus_y,
+        room,
+        time_acc=0.0,
+        lantern_fuel=1.0,
+        preview_mode=False,
+    ):
+        """Multiply directional cast shadows onto the floor layer BEFORE drawing objects/sprites."""
+        sw, sh = screen.get_size()
+        if sw != self.width or sh != self.height:
+            self.resize(sw, sh)
+        cfg = self._sync_quality_buffers()
+        if not cfg.get("shadows", True):
+            return
+        self._ensure_display_formats(screen)
+        fuel = clamp(lantern_fuel, 0.14, 1.75)
+        q_t = int(time_acc * 0.5) * 2.0
+
+        # Reuse light_buf filled with pure white so multiplying applies ONLY directional shadows
+        self.light_buf.fill((255, 255, 255))
+        psx = self.shadow_px_w / float(self.width)
+        psy = self.shadow_px_h / float(self.height)
+        ent_casters = self._collect_entity_casters(
+            room,
+            psx,
+            psy,
+            include_entities=(not preview_mode),
+        )
+        self._cast_obstacle_shadows(
+            focus_x,
+            focus_y,
+            room.obstacles,
+            shadow_reach=370.0 * fuel,
+            intensity=1.06,
+            entity_casters=ent_casters,
+        )
+        if not preview_mode:
+            sec_lights = []
+            for obs in room.obstacles:
+                if obs.alive and obs.kind == "brazier":
+                    bf_s = 0.94 + 0.06 * math.sin(q_t * 0.23 + obs.rect.x * 0.05)
+                    sec_lights.append((obs.rect.centerx, obs.rect.centery, 265.0 * bf_s, 0.64 * bf_s))
+            for idx_t, (tx, ty) in enumerate(getattr(room, "torch_positions", ())):
+                tf_s = 0.93 + 0.07 * math.sin(q_t * 0.17 + idx_t * 1.9)
+                sec_lights.append((tx, ty, 248.0 * tf_s, 0.56 * tf_s))
+            sec_lights.sort(key=lambda s: (s[0] - focus_x) ** 2 + (s[1] - focus_y) ** 2)
+            q_cur = _settings.GAME_SETTINGS.get("effects_quality", "medium")
+            if _settings.is_android():
+                max_sec = 2 if q_cur in ("high", "ultra") else (1 if q_cur == "medium" else 0)
+            else:
+                max_sec = 6 if self._is_ultra_pc() else (4 if q_cur == "high" else 2)
+            cast_ent_sec = (not _settings.is_android()) and q_cur in ("high", "ultra")
+            for slx, sly, s_reach, s_int in sec_lights[:max_sec]:
+                self._cast_obstacle_shadows(
+                    slx,
+                    sly,
+                    room.obstacles,
+                    shadow_reach=s_reach,
+                    intensity=s_int,
+                    entity_casters=ent_casters if cast_ent_sec else None,
+                )
+
+        mult_flag = _blend_mult_flag()
+        if self.lw == self.width and self.lh == self.height:
+            screen.blit(self.light_buf, (0, 0), special_flags=mult_flag)
+        else:
+            scale_fn = pygame.transform.smoothscale if self._is_ultra_pc() else pygame.transform.scale
+            if _can_scale_into(self.light_buf, self._scaled_light, (self.width, self.height)):
+                try:
+                    scale_fn(self.light_buf, (self.width, self.height), self._scaled_light)
+                except Exception:
+                    self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))
+            else:
+                self._scaled_light = scale_fn(self.light_buf, (self.width, self.height))
+            screen.blit(self._scaled_light, (0, 0), special_flags=mult_flag)
+
     def render(
         self,
         screen,
@@ -681,6 +760,7 @@ class LightingSystem:
         aim_dir=(0.0, 0.0),
         extra_lights=None,
         preview_mode=False,
+        skip_shadows=False,
     ):
         sw, sh = screen.get_size()
         if sw != self.width or sh != self.height:
@@ -714,7 +794,7 @@ class LightingSystem:
                 cy2 = focus_y + uy * 165.0 * fuel
                 self._blit_light(cx2, cy2, main_rad * 0.42, int(52 * min(1.0, fuel)))
 
-        if cfg.get("shadows", True):
+        if cfg.get("shadows", True) and not skip_shadows:
             psx = self.shadow_px_w / float(self.width)
             psy = self.shadow_px_h / float(self.height)
             ent_casters = self._collect_entity_casters(
@@ -735,14 +815,18 @@ class LightingSystem:
                 sec_lights = []
                 for obs in room.obstacles:
                     if obs.alive and obs.kind == "brazier":
-                        sec_lights.append((obs.rect.centerx, obs.rect.centery, 215.0, 0.44))
-                for tx, ty in getattr(room, "torch_positions", ()):
-                    sec_lights.append((tx, ty, 185.0, 0.34))
+                        bf_s = 0.94 + 0.06 * math.sin(q_t * 0.23 + obs.rect.x * 0.05)
+                        sec_lights.append((obs.rect.centerx, obs.rect.centery, 265.0 * bf_s, 0.64 * bf_s))
+                for idx_t, (tx, ty) in enumerate(getattr(room, "torch_positions", ())):
+                    tf_s = 0.93 + 0.07 * math.sin(q_t * 0.17 + idx_t * 1.9)
+                    sec_lights.append((tx, ty, 248.0 * tf_s, 0.56 * tf_s))
                 sec_lights.sort(key=lambda s: (s[0] - focus_x) ** 2 + (s[1] - focus_y) ** 2)
+                q_cur = _settings.GAME_SETTINGS.get("effects_quality", "medium")
                 if _settings.is_android():
-                    max_sec = 1 if _settings.GAME_SETTINGS.get("effects_quality", "medium") in ("high", "ultra") else 0
+                    max_sec = 2 if q_cur in ("high", "ultra") else (1 if q_cur == "medium" else 0)
                 else:
-                    max_sec = 3 if self._is_ultra_pc() else 2
+                    max_sec = 6 if self._is_ultra_pc() else (4 if q_cur == "high" else 2)
+                cast_ent_sec = (not _settings.is_android()) and q_cur in ("high", "ultra")
                 for slx, sly, s_reach, s_int in sec_lights[:max_sec]:
                     self._cast_obstacle_shadows(
                         slx,
@@ -750,7 +834,7 @@ class LightingSystem:
                         room.obstacles,
                         shadow_reach=s_reach,
                         intensity=s_int,
-                        entity_casters=ent_casters if self._is_ultra_pc() else None,
+                        entity_casters=ent_casters if cast_ent_sec else None,
                     )
 
         for idx, (tx, ty) in enumerate(room.torch_positions):

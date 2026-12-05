@@ -245,14 +245,51 @@ def _tokenize_python_line(line):
     return tokens
 
 
-def _sanitize_mod_filename(name_hint):
-    stem = os.path.basename(str(name_hint or "").strip())
-    if stem.lower().endswith(".py"):
-        stem = stem[:-3]
+MOD_EXTENSIONS = (".dvmod", ".py")
+
+
+def _is_mod_filename(filename):
+    low = str(filename or "").strip().lower()
+    return (not low.startswith("_")) and low.endswith(MOD_EXTENSIONS)
+
+
+def _strip_mod_ext(filename):
+    low = str(filename or "").lower()
+    if low.endswith(".dvmod"):
+        return str(filename)[:-6]
+    if low.endswith(".py"):
+        return str(filename)[:-3]
+    return str(filename)
+
+
+def _sanitize_mod_filename(name_hint, prefer_ext=".py"):
+    raw = os.path.basename(str(name_hint or "").strip())
+    ext = ".dvmod" if raw.lower().endswith(".dvmod") else (".py" if raw.lower().endswith(".py") else prefer_ext)
+    if ext not in MOD_EXTENSIONS:
+        ext = ".py"
+    stem = _strip_mod_ext(raw)
     stem = re.sub(r"[^a-zA-Z0-9_\-]+", "_", stem).strip("_")
     if not stem:
         stem = "custom_mod"
-    return f"{stem}.py"
+    return f"{stem}{ext}"
+
+
+def _unpack_dvmod_payload(raw_text, filename_hint=""):
+    """Unpack a .dvmod file (JSON envelope, DVMOD: share code, or plain Python source)."""
+    txt = str(raw_text or "").lstrip("\ufeff").strip()
+    if txt.upper().startswith("DVMOD:"):
+        parsed = decode_mod_share_code(txt)
+        if parsed:
+            return parsed[0], parsed[1]
+    if txt.startswith("{") and txt.endswith("}"):
+        try:
+            obj = json.loads(txt)
+            if isinstance(obj, dict) and isinstance(obj.get("code"), str) and obj.get("code").strip():
+                fn = str(obj.get("filename") or obj.get("title") or filename_hint or "imported_mod.dvmod").strip()
+                return fn, obj["code"]
+        except Exception:
+            pass
+    return filename_hint, str(raw_text or "").lstrip("\ufeff")
 
 
 def _extract_mod_title_hint(code_text, fallback="imported_mod"):
@@ -409,7 +446,7 @@ class ModManager:
         mods_dir = self.get_mods_dir()
         cfg_path = self.get_config_path()
         os.makedirs(mods_dir, exist_ok=True)
-        existing_py = [f for f in os.listdir(mods_dir) if f.endswith(".py") and not f.startswith("_")]
+        existing_py = [f for f in os.listdir(mods_dir) if _is_mod_filename(f)]
         cfg_changed = False
         if not self._examples_seeded and not os.path.exists(cfg_path) and not existing_py:
             self._examples_seeded = True
@@ -427,7 +464,7 @@ class ModManager:
         comm_dir = self._community_mods_dir()
         if comm_dir:
             for fn in sorted(os.listdir(comm_dir)):
-                if not (fn.endswith(".py") and not fn.startswith("_")):
+                if not _is_mod_filename(fn):
                     continue
                 src_p = os.path.join(comm_dir, fn)
                 dst_p = os.path.join(mods_dir, fn)
@@ -435,12 +472,12 @@ class ModManager:
                     try:
                         shutil.copy2(src_p, dst_p)
                         if fn not in self.enabled_map:
-                            self.enabled_map[fn] = True
+                            self.enabled_map[fn] = False
                             cfg_changed = True
                     except Exception:
                         pass
                 elif fn not in self.enabled_map:
-                    self.enabled_map[fn] = True
+                    self.enabled_map[fn] = False
                     cfg_changed = True
 
         if cfg_changed:
@@ -478,7 +515,7 @@ class ModManager:
     def scan_mods(self):
         self._ensure_storage()
         mods_dir = self.get_mods_dir()
-        files = sorted(f for f in os.listdir(mods_dir) if f.endswith(".py") and not f.startswith("_"))
+        files = sorted(f for f in os.listdir(mods_dir) if _is_mod_filename(f))
         loaded_lookup = {m["filename"]: m for m in self.loaded_mods}
         out = []
         for fn in files:
@@ -489,7 +526,7 @@ class ModManager:
                     "enabled": bool(self.enabled_map.get(fn, False)),
                     "loaded": fn in loaded_lookup,
                     "error": self.mod_errors.get(fn, ""),
-                    "title": meta.get("title", fn[:-3]),
+                    "title": meta.get("title", _strip_mod_ext(fn)),
                     "desc": meta.get("desc", ""),
                 }
             )
@@ -509,7 +546,7 @@ class ModManager:
         self._runtime_faulty_updates.clear()
 
         mods_dir = self.get_mods_dir()
-        files = sorted(f for f in os.listdir(mods_dir) if f.endswith(".py") and not f.startswith("_"))
+        files = sorted(f for f in os.listdir(mods_dir) if _is_mod_filename(f))
         lang = get_lang()
         for fn in files:
             if not self.enabled_map.get(fn, False):
@@ -517,10 +554,11 @@ class ModManager:
             path = os.path.join(mods_dir, fn)
             try:
                 with open(path, "r", encoding="utf-8") as fh:
-                    code = fh.read()
+                    raw_code = fh.read()
+                _, code = _unpack_dvmod_payload(raw_code, fn)
                 ns = {
                     "__file__": path,
-                    "__name__": f"darkvault_mod_{os.path.splitext(fn)[0]}",
+                    "__name__": f"darkvault_mod_{_strip_mod_ext(fn)}",
                 }
                 compiled = compile(code, path, "exec")
                 exec(compiled, ns, ns)
@@ -632,6 +670,32 @@ class ModManager:
         self.reload_all()
         return removed
 
+    def import_mod_from_file(self, file_path, enable=True):
+        """Import a local .dvmod or .py mod file into the user's mods folder."""
+        self._ensure_storage()
+        lang = get_lang()
+        clean_p = str(file_path or "").strip().strip('"').strip("'")
+        if clean_p.lower().startswith("file://"):
+            clean_p = urllib.parse.unquote(clean_p[7:])
+        clean_p = os.path.expanduser(clean_p)
+        if not clean_p or not os.path.isfile(clean_p):
+            return False, ("Файл мода не найден" if lang == "ru" else "Mod file not found")
+        if not clean_p.lower().endswith(MOD_EXTENSIONS):
+            return False, ("Нужен файл .dvmod или .py" if lang == "ru" else "Expected a .dvmod or .py file")
+        try:
+            if os.path.getsize(clean_p) > 262144:
+                return False, ("Файл мода слишком большой (>256 KB)" if lang == "ru" else "Mod file too large (>256 KB)")
+            with open(clean_p, "r", encoding="utf-8", errors="replace") as fh:
+                raw_txt = fh.read()
+        except Exception as exc:
+            return False, str(exc)
+        base_fn = os.path.basename(clean_p)
+        fn_hint, code_text = _unpack_dvmod_payload(raw_txt, base_fn)
+        ok, res = self.import_mod_from_source(code_text, filename_hint=fn_hint or base_fn)
+        if ok and not enable:
+            self.set_enabled(res, False)
+        return ok, res
+
     def import_mod_from_source(self, source_text, filename_hint=""):
         self._ensure_storage()
         raw = str(source_text or "").strip()
@@ -641,6 +705,13 @@ class ModManager:
         lang = get_lang()
         fn_candidate = filename_hint
         code_text = ""
+
+        # Allow pasting a direct local .dvmod / .py file path or file:// URI
+        cand_path = raw.strip('"').strip("'")
+        if cand_path.lower().startswith("file://"):
+            cand_path = urllib.parse.unquote(cand_path[7:])
+        if ("\n" not in cand_path) and cand_path.lower().endswith(MOD_EXTENSIONS) and os.path.isfile(os.path.expanduser(cand_path)):
+            return self.import_mod_from_file(cand_path, enable=True)
 
         try:
             if raw.upper().startswith("DVMOD:"):
@@ -669,17 +740,18 @@ class ModManager:
                 if not fn_candidate:
                     parsed_u = urllib.parse.urlparse(raw)
                     segs = [s for s in parsed_u.path.split("/") if s and s.lower() != "raw"]
-                    if segs and segs[-1].lower().endswith(".py"):
+                    if segs and segs[-1].lower().endswith(MOD_EXTENSIONS):
                         fn_candidate = segs[-1]
                 low_head = code_text.lstrip()[:200].lower()
                 if low_head.startswith("<!doctype html") or low_head.startswith("<html"):
                     return False, (
-                        "Ссылка вернула HTML-страницу вместо .py. Используйте «Ссылка для игры» (/api/mods/.../raw)."
+                        "Ссылка вернула HTML-страницу вместо .dvmod/.py. Используйте «Ссылка для игры» (/api/mods/.../raw)."
                         if lang == "ru"
-                        else "URL returned HTML instead of a .py file. Copy the raw game link from the portal."
+                        else "URL returned HTML instead of a .dvmod/.py file. Copy the raw game link from the portal."
                     )
+                fn_candidate, code_text = _unpack_dvmod_payload(code_text, fn_candidate)
             else:
-                code_text = raw
+                fn_candidate, code_text = _unpack_dvmod_payload(raw, fn_candidate)
 
             if not str(code_text or "").strip():
                 return False, tr("mods_import_err_empty")
@@ -890,6 +962,53 @@ class ModBrowserScreen:
                     break
             except Exception:
                 pass
+
+    def _pick_local_mod_file(self):
+        """Open a native file dialog to pick a .dvmod or .py mod file on desktop."""
+        lang = get_lang()
+        if is_android():
+            self.import_error = (
+                "На Android перенесите .dvmod в папку mods/ или вставьте ссылку / DVMOD-код"
+                if lang == "ru"
+                else "On Android, place .dvmod in mods/ or paste a link / DVMOD code"
+            )
+            return ""
+        try:
+            import subprocess
+            for cmd in (
+                ["zenity", "--file-selection", "--title=DarkVault Mod (.dvmod / .py)", "--file-filter=DarkVault Mods (*.dvmod *.py) | *.dvmod *.py"],
+                ["kdialog", "--getopenfilename", os.path.expanduser("~"), "*.dvmod *.py|DarkVault Mods"],
+            ):
+                if shutil.which(cmd[0]):
+                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    out = (proc.stdout or "").strip()
+                    if proc.returncode == 0 and out:
+                        return out
+                    return ""
+        except Exception:
+            pass
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                root.attributes("-topmost", True)
+            except Exception:
+                pass
+            picked = filedialog.askopenfilename(
+                title="DarkVault Mod (.dvmod / .py)",
+                filetypes=[("DarkVault Mod", "*.dvmod *.py"), ("DVMOD", "*.dvmod"), ("Python", "*.py"), ("All files", "*.*")],
+            )
+            root.destroy()
+            return str(picked or "").strip()
+        except Exception:
+            self.import_error = (
+                "Перетащите файл .dvmod прямо в окно игры или вставьте путь к файлу"
+                if lang == "ru"
+                else "Drag & drop a .dvmod file onto the game window or paste its file path"
+            )
+            return ""
 
     def _paste_clipboard(self):
         try:
@@ -1563,7 +1682,8 @@ class ModBrowserScreen:
         out["import_panel"] = pygame.Rect(imx, imy, imw, imh)
         out["import_field"] = pygame.Rect(imx + 22, imy + 108, imw - 44, 96)
         out["import_paste"] = pygame.Rect(imx + 22, imy + 218, 128, 34)
-        out["import_clear"] = pygame.Rect(imx + 158, imy + 218, 114, 34)
+        out["import_file"] = pygame.Rect(imx + 158, imy + 218, 168, 34)
+        out["import_clear"] = pygame.Rect(imx + 334, imy + 218, 108, 34)
         out["import_cancel"] = pygame.Rect(imx + imw - 318, imy + imh - 54, 134, 36)
         out["import_submit"] = pygame.Rect(imx + imw - 174, imy + imh - 54, 152, 36)
         return out
@@ -1678,6 +1798,21 @@ class ModBrowserScreen:
                 self.import_input = p.strip()
                 self.import_error = ""
             self._set_focus("import_input")
+        elif bkey == "import_file":
+            picked = self._pick_local_mod_file()
+            if picked:
+                ok, res = mod_manager.import_mod_from_file(picked, enable=True)
+                if ok:
+                    self.import_modal_open = False
+                    self.import_input = ""
+                    self.import_error = ""
+                    self.tab = 0
+                    self.refresh_list(keep_selection=False)
+                    self._select_mod_by_name(res)
+                    self._set_focus("code")
+                    self._set_status(f"{tr('mods_import_ok')}: {res}", 4.5)
+                else:
+                    self.import_error = str(res)
         elif bkey == "import_clear":
             self.import_input = ""
             self.import_error = ""
@@ -2124,7 +2259,7 @@ class ModBrowserScreen:
             if self.import_modal_open:
                 self.hover_btn = ""
                 self.hover_row = -1
-                for k in ("import_paste", "import_clear", "import_submit", "import_cancel"):
+                for k in ("import_paste", "import_file", "import_clear", "import_submit", "import_cancel"):
                     if k in rc_map and rc_map[k].collidepoint(mx, my):
                         self.hover_btn = k
                         break
@@ -2138,7 +2273,7 @@ class ModBrowserScreen:
             self.hover_btn = ""
             self.hover_row = -1
             for k, r in rc_map.items():
-                if k not in ("panel", "code_box", "info_bar", "code_sb_track", "ai_panel", "ai_output", "contacts_panel", "close_contacts", "import_panel", "import_field", "import_paste", "import_clear", "import_submit", "import_cancel") and r.collidepoint(mx, my):
+                if k not in ("panel", "code_box", "info_bar", "code_sb_track", "ai_panel", "ai_output", "contacts_panel", "close_contacts", "import_panel", "import_field", "import_paste", "import_file", "import_clear", "import_submit", "import_cancel") and r.collidepoint(mx, my):
                     self.hover_btn = k
                     break
             for vi, r in enumerate(row_rects):
@@ -2170,7 +2305,7 @@ class ModBrowserScreen:
                     return None
                 mx, my = pos
                 if self.import_modal_open:
-                    for k in ("import_paste", "import_clear", "import_submit", "import_cancel"):
+                    for k in ("import_paste", "import_file", "import_clear", "import_submit", "import_cancel"):
                         if k in rc_map and rc_map[k].collidepoint(mx, my):
                             return self._trigger_button(k)
                     if "import_field" in rc_map and rc_map["import_field"].collidepoint(mx, my):
@@ -2727,7 +2862,7 @@ class ModBrowserScreen:
             if disp_in:
                 self._draw_wrapped_text(screen, if_rc, mono_font, disp_in, (236, 236, 236), 0, 5)
             else:
-                ph = "https://.../api/mods/.../raw  |  DVMOD:..."
+                ph = "Файл .dvmod/.py  |  https://.../raw  |  DVMOD:..."
                 self._draw_wrapped_text(screen, if_rc, mono_font, ph, PALETTE["text_dim"], 0, 3)
 
             if self.import_error:
@@ -2736,6 +2871,7 @@ class ModBrowserScreen:
 
             for bk, bl_key, hi in (
                 ("import_paste", "mods_import_paste", False),
+                ("import_file", "mods_import_file", False),
                 ("import_clear", "mods_import_clear", False),
                 ("import_cancel", "mods_import_cancel", False),
                 ("import_submit", "mods_import_submit", True),
@@ -2745,4 +2881,5 @@ class ModBrowserScreen:
                 fill = (238, 238, 238) if hov else ((52, 54, 62) if hi else (28, 28, 30))
                 pygame.draw.rect(screen, fill, brc, border_radius=6)
                 pygame.draw.rect(screen, (248, 248, 248) if (hov or hi) else (112, 112, 120), brc, 1, border_radius=6)
-                blit_text_fitted(screen, brc, ui.font_tiny, tr(bl_key), (12, 12, 12) if hov else PALETTE["text_main"], pad_x=6, pad_y=1)
+                lbl_s = ("Файл .dvmod" if lang == "ru" else "Pick .dvmod") if bk == "import_file" else tr(bl_key)
+                blit_text_fitted(screen, brc, ui.font_tiny, lbl_s, (12, 12, 12) if hov else PALETTE["text_main"], pad_x=6, pad_y=1)

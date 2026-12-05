@@ -824,9 +824,10 @@ class DualDevicePlaytestSimulation(unittest.TestCase):
         orig_recover = game._recover_from_error
         game._recover_from_error = lambda exc, phase="frame": (recovered.append((phase, repr(exc))), orig_recover(exc, phase))
 
-        # 1. Verify all 8 bundled community mods loaded cleanly with zero errors
+        # 1. Verify bundled community mods are present, error-free, and disabled by default on fresh install
         self.assertEqual(mod_manager.mod_errors, {}, f"Community mod errors: {mod_manager.mod_errors}")
-        self.assertGreaterEqual(len(mod_manager.loaded_mods), 8)
+        self.assertGreaterEqual(len(mod_manager.scan_mods()), 12)
+        self.assertEqual(len(mod_manager.loaded_mods), 0)
 
         # 2. Verify all opaque offscreen buffers stripped per-pixel alpha even on Wayland ARGB8888
         for name, surf in (
