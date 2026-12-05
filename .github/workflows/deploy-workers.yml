@@ -55,8 +55,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET || secrets.TELEGRAM_WEBHOOK_SECRET }}
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID || vars.TELEGRAM_CHANNEL_ID }}
+          TELEGRAM_GROUP_ID: ${{ secrets.TELEGRAM_GROUP_ID || vars.TELEGRAM_GROUP_ID }}
+          TELEGRAM_UPDATES_TOPIC_ID: ${{ secrets.TELEGRAM_UPDATES_TOPIC_ID || vars.TELEGRAM_UPDATES_TOPIC_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           put_secret() {
@@ -67,8 +69,10 @@ jobs:
             fi
           }
           put_secret "TELEGRAM_BOT_TOKEN" "$TELEGRAM_BOT_TOKEN"
-          put_secret "TELEGRAM_WEBHOOK_SECRET" "$TELEGRAM_WEBHOOK_SECRET"
+          put_secret "WEBHOOK_SECRET" "$WEBHOOK_SECRET"
           put_secret "TELEGRAM_CHANNEL_ID" "$TELEGRAM_CHANNEL_ID"
+          put_secret "TELEGRAM_GROUP_ID" "$TELEGRAM_GROUP_ID"
+          put_secret "TELEGRAM_UPDATES_TOPIC_ID" "$TELEGRAM_UPDATES_TOPIC_ID"
           put_secret "GEMINI_API_KEY" "$GEMINI_API_KEY"
 
       - name: Register Telegram Webhook URL
