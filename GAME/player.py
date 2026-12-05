@@ -1860,6 +1860,21 @@ class Player:
                 draw_aa_ring(screen, (240, 240, 240), head_cx - 5.5 + eye_x_off, eye_y, 4.8, 1)
                 draw_aa_ring(screen, (240, 240, 240), head_cx + 5.5 + eye_x_off, eye_y, 4.8, 1)
 
+            _draw_hero_distinct_kit(
+                screen,
+                self.hero_id,
+                self.x,
+                dy,
+                head_cx,
+                head_cy,
+                hand_swing,
+                sway_x,
+                gscale,
+                acc_lum,
+                cloak_lum,
+                self.idle_phase,
+            )
+
         if self.hero_id == "lilith" or self.incubus_count > 0:
             ix, iy = self.incubus_pos
             inc = get_disc_sprite(10, 56, outline_lum=14, hi_lum=218)
@@ -2114,6 +2129,181 @@ def draw_network_hero_character(
             draw_aa_ring(screen, (240, 240, 240), head_cx - 5.5 + eye_x_off, eye_y, 4.8, 1)
             draw_aa_ring(screen, (240, 240, 240), head_cx + 5.5 + eye_x_off, eye_y, 4.8, 1)
 
+        _draw_hero_distinct_kit(
+            screen,
+            hero_id,
+            x,
+            dy,
+            head_cx,
+            head_cy,
+            hand_swing,
+            sway_x,
+            1.0,
+            acc_lum,
+            cloak_lum,
+            i_phase,
+        )
+
     label_surf = _get_player_tag_surf(player_tag)
     screen.blit(label_surf, (int(round(x - label_surf.get_width() * 0.5)), int(round(dy - 46))))
+
+
+def _draw_hero_distinct_kit(screen, hero_id, x, dy, head_cx, head_cy, hand_swing, sway_x, gscale, acc_lum, cloak_lum, idle_phase):
+    """Draw signature headgear, torso gear, and handheld weapons so every hero has an unmistakable silhouette."""
+    s = float(gscale)
+    lx = x - 14.0 * s + sway_x
+    ly = dy + 6.0 - hand_swing
+    rx = x + 14.0 * s + sway_x
+    ry = dy + 6.0 + hand_swing
+    wave = math.sin(idle_phase * 1.4) * 2.2 * s
+
+    if hero_id == "isaac":
+        # Ash-wanderer scarf + diagonal satchel strap + glowing belt lantern
+        pygame.draw.line(screen, (226, 226, 226), (int(x - 10 * s + sway_x), int(dy - 1)), (int(x + 10 * s + sway_x), int(dy + 12 * s)), max(2, int(round(2.0 * s))))
+        draw_aa_poly(screen, (42, 42, 42), [(head_cx - 12 * s, dy - 1), (head_cx + 12 * s, dy - 1), (head_cx + 9 * s, dy + 4 * s), (head_cx - 9 * s, dy + 4 * s)])
+        draw_aa_poly(screen, (148, 148, 148), [(head_cx - 9 * s, dy + 2 * s), (head_cx - 15 * s, dy + 11 * s + wave), (head_cx - 7 * s, dy + 10 * s)])
+        pygame.draw.rect(screen, (18, 18, 18), (int(rx - 2 * s), int(ry + 1 * s), max(4, int(6 * s)), max(5, int(7 * s))), border_radius=2)
+        draw_aa_circle(screen, (252, 252, 252), rx + 1 * s, ry + 4.5 * s, 2.0 * s)
+
+    elif hero_id == "magdalene":
+        # Blood-warden veil ribbons + chest cross + round buckler shield on left arm
+        draw_aa_poly(screen, (228, 228, 228), [(head_cx - 14 * s, head_cy - 10 * s), (head_cx - 19 * s, dy + 10 * s + wave), (head_cx - 11 * s, dy + 4 * s)])
+        draw_aa_poly(screen, (228, 228, 228), [(head_cx + 14 * s, head_cy - 10 * s), (head_cx + 19 * s, dy + 10 * s - wave), (head_cx + 11 * s, dy + 4 * s)])
+        pygame.draw.line(screen, (250, 250, 250), (int(x + sway_x), int(dy + 2 * s)), (int(x + sway_x), int(dy + 11 * s)), 2)
+        pygame.draw.line(screen, (250, 250, 250), (int(x - 4 * s + sway_x), int(dy + 6 * s)), (int(x + 4 * s + sway_x), int(dy + 6 * s)), 2)
+        draw_aa_circle(screen, (18, 18, 18), lx - 2 * s, ly, 6.2 * s)
+        draw_aa_circle(screen, (232, 232, 232), lx - 2 * s, ly, 4.4 * s)
+        draw_aa_circle(screen, (28, 28, 28), lx - 2 * s, ly, 1.8 * s)
+
+    elif hero_id == "cain":
+        # Rogue tricorn cap + chin bandana + twin curved daggers
+        draw_aa_poly(screen, (18, 18, 18), [(head_cx - 18 * s, head_cy - 11 * s), (head_cx - 6 * s, head_cy - 22 * s), (head_cx + 10 * s, head_cy - 20 * s), (head_cx + 18 * s, head_cy - 10 * s), (head_cx, head_cy - 8 * s)])
+        pygame.draw.line(screen, (216, 216, 216), (int(head_cx - 12 * s), int(head_cy - 11 * s)), (int(head_cx + 12 * s), int(head_cy - 11 * s)), 2)
+        for hx, hy, sd in ((lx, ly, -1), (rx, ry, 1)):
+            draw_aa_poly(screen, (16, 16, 16), [(hx, hy), (hx + sd * 10 * s, hy - 9 * s), (hx + sd * 5 * s, hy + 2 * s)])
+            draw_aa_poly(screen, (242, 242, 242), [(hx + sd * 1 * s, hy - 1 * s), (hx + sd * 9 * s, hy - 8 * s), (hx + sd * 4.5 * s, hy + 1 * s)])
+
+    elif hero_id == "lazarus":
+        # Funerary mummy linen wraps across torso & glowing forehead ash-brand
+        for wy in (2, 7, 12):
+            pygame.draw.line(screen, (232, 232, 232), (int(x - 10 * s + sway_x), int(dy + wy * s)), (int(x + 10 * s + sway_x), int(dy + (wy - 2) * s)), 2)
+        draw_aa_poly(screen, (226, 226, 226), [(rx, ry), (rx + 7 * s, ry + 9 * s + wave), (rx + 2 * s, ry + 11 * s)])
+        draw_aa_circle(screen, (255, 255, 255), head_cx, head_cy - 11 * s, 2.2 * s)
+
+    elif hero_id == "samson":
+        # Spiked iron pauldrons + trailing headband tails + heavy battle-axe
+        for sd in (-1, 1):
+            px_s = x + sd * 12 * s + sway_x
+            draw_aa_poly(screen, (16, 16, 16), [(px_s - sd * 3 * s, dy - 2), (px_s + sd * 7 * s, dy - 7 * s), (px_s + sd * 5 * s, dy + 4 * s)])
+            draw_aa_poly(screen, (206, 206, 206), [(px_s - sd * 2 * s, dy - 1), (px_s + sd * 5 * s, dy - 5 * s), (px_s + sd * 3.5 * s, dy + 3 * s)])
+        draw_aa_poly(screen, (236, 236, 236), [(head_cx - 14 * s, head_cy - 9 * s), (head_cx - 24 * s, head_cy - 5 * s + wave), (head_cx - 20 * s, head_cy - 1 * s + wave)])
+        pygame.draw.line(screen, (20, 20, 20), (int(rx), int(ry + 6 * s)), (int(rx + 8 * s), int(ry - 16 * s)), 4)
+        pygame.draw.line(screen, (214, 214, 214), (int(rx), int(ry + 6 * s)), (int(rx + 8 * s), int(ry - 16 * s)), 2)
+        draw_aa_poly(screen, (242, 242, 242), [(rx + 7 * s, ry - 15 * s), (rx + 17 * s, ry - 19 * s), (rx + 15 * s, ry - 8 * s), (rx + 5 * s, ry - 10 * s)])
+
+    elif hero_id == "eve":
+        # Pointed raven-witch hat + feathered collar + perched shoulder crow silhouette
+        draw_aa_ellipse(screen, (14, 14, 14), head_cx, head_cy - 13 * s, 20 * s, 4.8 * s)
+        draw_aa_poly(screen, (14, 14, 14), [(head_cx - 12 * s, head_cy - 13 * s), (head_cx - 2 * s, head_cy - 34 * s), (head_cx + 12 * s, head_cy - 13 * s)])
+        pygame.draw.line(screen, (220, 220, 220), (int(head_cx - 10 * s), int(head_cy - 14 * s)), (int(head_cx + 10 * s), int(head_cy - 14 * s)), 2)
+        draw_aa_circle(screen, (18, 18, 18), lx - 1 * s, dy - 4 * s, 3.8 * s)
+        draw_aa_circle(screen, (248, 248, 248), lx - 2 * s, dy - 4.5 * s, 1.0 * s)
+
+    elif hero_id == "judas":
+        # High inquisitor collar + floating open grimoire beside right hand
+        draw_aa_poly(screen, (16, 16, 16), [(x - 13 * s + sway_x, dy - 1), (x - 16 * s + sway_x, dy - 10 * s), (x - 6 * s + sway_x, dy - 3 * s)])
+        draw_aa_poly(screen, (16, 16, 16), [(x + 13 * s + sway_x, dy - 1), (x + 16 * s + sway_x, dy - 10 * s), (x + 6 * s + sway_x, dy - 3 * s)])
+        bx, by = rx + 6 * s, ry - 7 * s + wave * 0.7
+        pygame.draw.rect(screen, (16, 16, 16), (int(bx - 6 * s), int(by - 5 * s), max(6, int(12 * s)), max(5, int(10 * s))), border_radius=2)
+        pygame.draw.rect(screen, (242, 242, 242), (int(bx - 4.5 * s), int(by - 3.5 * s), max(4, int(9 * s)), max(3, int(7 * s))), border_radius=1)
+        pygame.draw.line(screen, (28, 28, 28), (int(bx), int(by - 4 * s)), (int(bx), int(by + 4 * s)), 1)
+
+    elif hero_id == "bethany":
+        # Scholar's white ribbon stole + floating glowing candle sparks
+        pygame.draw.line(screen, (248, 248, 248), (int(x - 5 * s + sway_x), int(dy)), (int(x - 6 * s + sway_x), int(dy + 13 * s)), 2)
+        pygame.draw.line(screen, (248, 248, 248), (int(x + 5 * s + sway_x), int(dy)), (int(x + 6 * s + sway_x), int(dy + 13 * s)), 2)
+        for sd in (-1, 1):
+            draw_aa_circle(screen, (252, 252, 252), x + sd * 18 * s, head_cy - 6 * s + sd * wave, 2.6 * s)
+
+    elif hero_id == "apollyon":
+        # Cracked void-stone mask fissure + orbiting obsidian shoulder shards
+        pygame.draw.line(screen, (252, 252, 252), (int(head_cx), int(head_cy - 14 * s)), (int(head_cx + 2 * s), int(head_cy - 5 * s)), 2)
+        pygame.draw.line(screen, (252, 252, 252), (int(head_cx + 2 * s), int(head_cy - 5 * s)), (int(head_cx - 1 * s), int(head_cy + 4 * s)), 1)
+        for sd in (-1, 1):
+            sx = x + sd * 19 * s
+            sy = dy - 4 * s + sd * wave
+            draw_aa_poly(screen, (14, 14, 14), [(sx, sy - 7 * s), (sx + sd * 4 * s, sy), (sx, sy + 7 * s), (sx - sd * 3 * s, sy)])
+            draw_aa_poly(screen, (210, 210, 210), [(sx, sy - 4 * s), (sx + sd * 2 * s, sy), (sx, sy + 4 * s)])
+
+    elif hero_id == "keeper":
+        # Battered merchant bowler hat + silver cane + coin pouch
+        pygame.draw.rect(screen, (16, 16, 16), (int(head_cx - 16 * s), int(head_cy - 16 * s), max(12, int(32 * s)), max(3, int(4.5 * s))), border_radius=2)
+        draw_aa_ellipse(screen, (28, 28, 28), head_cx, head_cy - 19 * s, 11 * s, 6.5 * s)
+        pygame.draw.line(screen, (236, 236, 236), (int(rx + 2 * s), int(ry - 8 * s)), (int(rx + 2 * s), int(ry + 12 * s)), 2)
+        draw_aa_circle(screen, (248, 248, 248), rx + 2 * s, ry - 9 * s, 2.6 * s)
+
+    elif hero_id == "nocturne":
+        # Long flowing shadow scarf + twin reversed kunai blades
+        draw_aa_poly(screen, (24, 24, 24), [(x - 8 * s, dy + 1), (x - 24 * s, dy + 9 * s + wave), (x - 18 * s, dy + 14 * s + wave), (x - 4 * s, dy + 5 * s)])
+        for hx, hy, sd in ((lx, ly, -1), (rx, ry, 1)):
+            pygame.draw.line(screen, (248, 248, 248), (int(hx), int(hy)), (int(hx + sd * 11 * s), int(hy + 6 * s)), 2)
+
+    elif hero_id == "alchemist":
+        # Wide plague-chemist brimmed hat + 3 glowing chest vials + bubbling flask
+        draw_aa_ellipse(screen, (20, 20, 20), head_cx, head_cy - 14 * s, 19 * s, 4.5 * s)
+        pygame.draw.rect(screen, (34, 34, 34), (int(head_cx - 10 * s), int(head_cy - 24 * s), max(8, int(20 * s)), max(6, int(10 * s))), border_radius=3)
+        for vi in (-5, 0, 5):
+            draw_aa_circle(screen, (248, 248, 248), x + vi * s + sway_x, dy + (6 + vi * 0.4) * s, 1.8 * s)
+        draw_aa_circle(screen, (16, 16, 16), rx + 3 * s, ry + 1 * s, 4.8 * s)
+        draw_aa_circle(screen, (244, 244, 244), rx + 3 * s, ry + 2 * s, 3.1 * s)
+
+    elif hero_id == "forgotten":
+        # Ribbed bone-cage cuirass on chest
+        for rby in (2, 6, 10):
+            pygame.draw.line(screen, (244, 244, 244), (int(x - 8 * s + sway_x), int(dy + rby * s)), (int(x + 8 * s + sway_x), int(dy + rby * s)), 2)
+        pygame.draw.line(screen, (244, 244, 244), (int(x + sway_x), int(dy + 1 * s)), (int(x + sway_x), int(dy + 12 * s)), 2)
+
+    elif hero_id == "chrono":
+        # Clockwork astrolabe gear ring behind head + hourglass staff
+        draw_aa_ring(screen, (230, 230, 230), head_cx, head_cy - 2 * s, int(round(20 * s)), 1)
+        for ti in range(4):
+            ang = idle_phase * 0.45 + ti * (math.pi * 0.5)
+            draw_aa_circle(screen, (248, 248, 248), head_cx + math.cos(ang) * 20 * s, head_cy - 2 * s + math.sin(ang) * 20 * s, 1.8 * s)
+        pygame.draw.line(screen, (236, 236, 236), (int(rx + 2 * s), int(ry - 14 * s)), (int(rx + 2 * s), int(ry + 10 * s)), 2)
+        draw_aa_ring(screen, (248, 248, 248), rx + 2 * s, ry - 15 * s, max(3, int(4 * s)), 1)
+
+    elif hero_id == "warden":
+        # Greathelm crest plume + riveted tower shield + iron spear
+        draw_aa_poly(screen, (238, 238, 238), [(head_cx - 3 * s, head_cy - 16 * s), (head_cx, head_cy - 28 * s), (head_cx + 8 * s, head_cy - 20 * s), (head_cx + 3 * s, head_cy - 15 * s)])
+        pygame.draw.rect(screen, (16, 16, 16), (int(lx - 7 * s), int(ly - 8 * s), max(6, int(11 * s)), max(10, int(17 * s))), border_radius=3)
+        pygame.draw.rect(screen, (206, 206, 206), (int(lx - 5.5 * s), int(ly - 6.5 * s), max(4, int(8 * s)), max(8, int(14 * s))), border_radius=2)
+        pygame.draw.line(screen, (238, 238, 238), (int(rx + 3 * s), int(ry + 11 * s)), (int(rx + 3 * s), int(ry - 20 * s)), 2)
+        draw_aa_poly(screen, (250, 250, 250), [(rx, ry - 19 * s), (rx + 3 * s, ry - 27 * s), (rx + 6 * s, ry - 19 * s)])
+
+    elif hero_id == "veil":
+        # Flowing translucent phantom veil + floating mirror shard
+        draw_aa_poly(screen, (224, 224, 224), [(head_cx - 15 * s, head_cy - 12 * s), (head_cx - 22 * s, dy + 16 * s + wave), (head_cx - 12 * s, dy + 12 * s)])
+        draw_aa_poly(screen, (224, 224, 224), [(head_cx + 15 * s, head_cy - 12 * s), (head_cx + 22 * s, dy + 16 * s - wave), (head_cx + 12 * s, dy + 12 * s)])
+        draw_aa_poly(screen, (252, 252, 252), [(rx + 6 * s, ry - 10 * s + wave), (rx + 10 * s, ry - 4 * s + wave), (rx + 6 * s, ry + 2 * s + wave), (rx + 2 * s, ry - 4 * s + wave)])
+
+    elif hero_id == "seraph":
+        # Double radiant halo + spear of light
+        draw_aa_ellipse(screen, (252, 252, 252), head_cx, head_cy - 25 * s, 16 * s, 3.2 * s)
+        draw_aa_ellipse(screen, (24, 24, 24), head_cx, head_cy - 25 * s, 11 * s, 1.8 * s)
+        pygame.draw.line(screen, (252, 252, 252), (int(rx + 3 * s), int(ry + 10 * s)), (int(rx + 3 * s), int(ry - 22 * s)), 2)
+
+    elif hero_id == "maelstrom":
+        # Twin crackling storm-coil collar antennas + orbiting spark nodes
+        for sd in (-1, 1):
+            pygame.draw.line(screen, (238, 238, 238), (int(x + sd * 11 * s), int(dy - 2)), (int(x + sd * 17 * s), int(dy - 14 * s)), 2)
+            draw_aa_circle(screen, (255, 255, 255), x + sd * 17 * s, dy - 15 * s + sd * wave * 0.4, 2.5 * s)
+        pygame.draw.line(screen, (252, 252, 252), (int(x - 16 * s), int(dy - 15 * s)), (int(head_cx), int(head_cy - 22 * s + wave * 0.5)), 1)
+        pygame.draw.line(screen, (252, 252, 252), (int(head_cx), int(head_cy - 22 * s + wave * 0.5)), (int(x + 16 * s), int(dy - 15 * s)), 1)
+
+    elif hero_id == "lost":
+        # Floating broken spectral chain links near hands
+        for sd in (-1, 1):
+            draw_aa_ring(screen, (234, 234, 234), x + sd * 18 * s, dy + 8 * s + sd * wave, max(2, int(3 * s)), 1)
+            draw_aa_ring(screen, (200, 200, 200), x + sd * 21 * s, dy + 13 * s + sd * wave, max(2, int(2.6 * s)), 1)
+
 

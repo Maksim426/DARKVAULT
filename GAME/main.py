@@ -1637,6 +1637,36 @@ class Game:
         except Exception:
             pass
 
+        self._vampire_drain_tick = 0.0
+        self._vampire_kill_count = 0
+        for _mp in self._get_active_players():
+            if self.game_mode == "glass_cannon":
+                _mp.max_hp = 2
+                _mp.hp = 2
+                _mp.soul_hp = 0
+                _mp.black_hp = 0
+                _mp.damage = round(_mp.damage * 2.6, 2)
+                _mp.tear_speed *= 1.35
+                _mp.speed *= 1.18
+                _mp.has_piercing = True
+                _mp.crit_chance = max(float(getattr(_mp, "crit_chance", 0.0)), 0.35)
+            elif self.game_mode == "ricochet_arena":
+                _mp.has_bouncing = True
+                _mp.has_split = True
+                _mp.tear_range = int(_mp.tear_range * 1.45)
+            elif self.game_mode == "eclipse_curse":
+                _mp.resonance_gain_mult = float(getattr(_mp, "resonance_gain_mult", 1.0)) * 2.2
+            elif self.game_mode == "vampire_pact":
+                _mp.max_hp = max(6, _mp.max_hp)
+                _mp.hp = _mp.max_hp
+                _mp.damage = round(_mp.damage * 1.25, 2)
+        if self.game_mode == "ricochet_arena":
+            for _rm in self.rooms.values():
+                for _en in getattr(_rm, "enemies", ()):
+                    _en.hp *= 1.25
+                    _en.max_hp *= 1.25
+                    _en.speed *= 1.18
+
         if self.game_mode == "chaos_draft":
             self._prepare_chaos_draft()
             self.fade_alpha = 180.0
@@ -1723,6 +1753,14 @@ class Game:
             self._render_loading(mapped, stage_key, lvl_detail)
 
         self.rooms = gen.generate_floor(progress_cb=_on_gen_progress)
+        if self.game_mode == "ricochet_arena":
+            for _rm in self.rooms.values():
+                for _en in getattr(_rm, "enemies", ()):
+                    _en.hp *= 1.25
+                    _en.max_hp *= 1.25
+                    _en.speed *= 1.18
+        if self.floor_level > 1 and getattr(self, "quest_manager", None) is not None:
+            self.quest_manager.trigger(self, "floor_clear", 1)
         self.floor_pedestals_spawned = sum(
             len([ped for ped in getattr(rm, "pedestals", []) if getattr(ped, "alive", True)])
             for rm in self.rooms.values()
@@ -2145,6 +2183,7 @@ class Game:
             self.account_manager.record_stat("melee_kills", res["kills"])
             self.account_manager.record_stat("kills", res["kills"])
             self.quest_manager.trigger(self, "kill", res["kills"])
+            self.quest_manager.trigger(self, "melee_kill", res["kills"])
         if res["obstacles_broken"] > 0:
             self.account_manager.record_stat("obstacles_destroyed", res["obstacles_broken"])
             self.quest_manager.trigger(self, "obstacle_destroyed", res["obstacles_broken"])
@@ -2388,6 +2427,8 @@ class Game:
 
     def _add_resonance(self, amount, player=None):
         mult = float(getattr(player, "resonance_gain_mult", 1.0)) if player is not None else 1.0
+        if self.game_mode == "eclipse_curse" and mult < 2.0:
+            mult *= 2.2
         self.resonance = clamp(float(getattr(self, "resonance", 0.0)) + float(amount) * mult, 0.0, 100.0)
         self.resonance_hold = 220.0
 
@@ -2412,6 +2453,8 @@ class Game:
         self.resonance = 0.0
         self.resonance_hold = 0.0
         self.resonance_flash = 36.0
+        if getattr(self, "quest_manager", None) is not None:
+            self.quest_manager.trigger(self, "eclipse_nova", 1)
         px, py = float(focus_p.x), float(focus_p.y)
         nova_dmg = max(10.0, float(getattr(focus_p, "damage", 3.5)) * 3.8)
         hit_rad = 295.0
@@ -2715,6 +2758,23 @@ class Game:
                             self.room_took_damage = True
             else:
                 self.darkness_tick = 0.0
+        elif self.game_mode == "glass_cannon":
+            for cp in alive_players:
+                if cp.max_hp > 2:
+                    cp.max_hp = 2
+                if cp.hp > 2:
+                    cp.hp = 2
+                if cp.soul_hp > 0:
+                    cp.soul_hp = 0
+                if cp.black_hp > 0:
+                    cp.black_hp = 0
+        elif self.game_mode == "vampire_pact" and (self.current_room.enemies or self.current_room.bosses):
+            self._vampire_drain_tick = float(getattr(self, "_vampire_drain_tick", 0.0)) + sim_dt
+            if self._vampire_drain_tick >= 1080.0:
+                self._vampire_drain_tick = 0.0
+                for cp in alive_players:
+                    if cp.hp + cp.soul_hp + cp.black_hp > 1:
+                        cp.take_damage(1, ignore_invuln=True)
 
         was_alive = {id(obs) for obs in self.current_room.obstacles if obs.alive and obs.kind in ("poop", "urn", "barrier", "turret", "rock")}
 
@@ -2924,6 +2984,14 @@ class Game:
                 refill_p.lantern_fuel = min(refill_p.lantern_bonus + 0.3, refill_p.lantern_fuel + 0.09 * len(dead_enemies))
                 for cp in alive_players:
                     cp.lantern_fuel = refill_p.lantern_fuel
+            elif self.game_mode == "vampire_pact":
+                self._vampire_kill_count = int(getattr(self, "_vampire_kill_count", 0)) + len(dead_enemies)
+                while self._vampire_kill_count >= 5:
+                    self._vampire_kill_count -= 5
+                    for cp in alive_players:
+                        if cp.hp < cp.max_hp:
+                            cp.hp = min(cp.max_hp, cp.hp + 1)
+                        cp.damage = round(min(40.0, cp.damage + 0.12), 2)
             for de in dead_enemies:
                 self.particles.append(RingParticle(de.x, de.y, 26, (236, 236, 236), 12, 2))
                 if primary_p.hero_id == "keeper" and random.random() < 0.32:
@@ -3201,6 +3269,7 @@ class Game:
                         res = mon.interact(cp)
                         if res:
                             self.account_manager.record_stat("monoliths_activated", 1)
+                            self.quest_manager.trigger(self, "secret_or_lore", 1)
                             self.achievement_manager.evaluate()
                             play_sound("pickup")
                             self.ui.show_banner(res[0], res[1], 140.0)
@@ -3424,6 +3493,8 @@ class Game:
         focus_p = self._primary_alive_player() or self.player
         res_tier = self.get_resonance_tier()
         fuel = focus_p.lantern_fuel * focus_p.lantern_bonus if self.game_mode == "fading_light" else focus_p.lantern_bonus
+        if self.game_mode == "eclipse_curse":
+            fuel *= 0.62
         if res_tier > 0 or self.resonance_flash > 0.0:
             fuel *= 1.0 + res_tier * 0.08 + (0.48 * (self.resonance_flash / 36.0) if self.resonance_flash > 0.0 else 0.0)
         if focus_p.has_effect("lantern_blaze"):
@@ -3648,22 +3719,25 @@ class Game:
     def _menu_mode_rects(self):
         vw = get_view_width()
         mpx, mpy = vw // 2 - 568, 474
+        cols = 5 if len(GAME_MODES) > 8 else 4
+        step_x = 221 if cols == 5 else 276
+        btn_w = 212 if cols == 5 else 266
         rects = []
         for idx in range(len(GAME_MODES)):
-            row = idx // 4
-            col = idx % 4
-            rects.append(pygame.Rect(mpx + 18 + col * 276, mpy + 27 + row * 34, 266, 28))
+            row = idx // cols
+            col = idx % cols
+            rects.append(pygame.Rect(mpx + 18 + col * step_x, mpy + 29 + row * 33, btn_w, 27))
         return rects
 
     def _menu_seed_rect(self):
         vw = get_view_width()
         mpx, mpy = vw // 2 - 568, 474
-        return pygame.Rect(mpx + 18 + 3 * 276, mpy + 61, 234, 28)
+        return pygame.Rect(mpx + 812, mpy + 4, 274, 21)
 
     def _menu_seed_roll_rect(self):
         vw = get_view_width()
         mpx, mpy = vw // 2 - 568, 474
-        return pygame.Rect(mpx + 18 + 3 * 276 + 238, mpy + 61, 28, 28)
+        return pygame.Rect(mpx + 1090, mpy + 4, 28, 21)
 
     def _menu_preview_rects(self):
         vw = get_view_width()

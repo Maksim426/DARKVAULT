@@ -427,35 +427,179 @@ def _get_beggar_sprite(key, s=1.0):
         return cached
     _prune_cache(_BEGGAR_CACHE, 64)
     sc = s_q / 10.0
-    lum = {
-        "coin_beggar": 212,
-        "devil_beggar": 74,
-        "key_master": 168,
-        "bomb_bum": 150,
-        "rotten_beggar": 130,
-        "battery_bum": 182,
-        "relic_beggar": 228,
-        "blood_bank_keeper": 124,
-    }.get(key, 184)
-    body_lum = max(24, lum - 58)
-    w = max(24, int(round(34 * sc)))
-    h = max(32, int(round(44 * sc)))
+    pal = {
+        "coin_beggar": (212, 138, 86, 240),
+        "devil_beggar": (92, 42, 22, 232),
+        "key_master": (182, 118, 68, 244),
+        "bomb_bum": (166, 102, 58, 238),
+        "rotten_beggar": (146, 88, 52, 210),
+        "battery_bum": (196, 128, 76, 250),
+        "relic_beggar": (232, 168, 108, 254),
+        "blood_bank_keeper": (150, 72, 40, 236),
+    }.get(key, (192, 124, 74, 236))
+    skin_l, robe_mid, robe_dark, trim_l = pal
+    robe_hi = min(246, robe_mid + 44)
+    w = max(32, int(round(46 * sc)))
+    h = max(40, int(round(56 * sc)))
 
     def _draw_hi(hi, hw, hh):
         cx = hw // 2
-        cy = int(hh * 0.56)
+        cy = int(hh * 0.57)
         u = 4.0 * sc
-        draw_aa_poly(
-            hi,
-            (body_lum, body_lum, body_lum, 255),
-            [(cx - 13 * u, cy + 14 * u), (cx + 13 * u, cy + 14 * u), (cx + 9 * u, cy - 3 * u), (cx - 9 * u, cy - 3 * u)],
-        )
-        draw_aa_circle(hi, (14, 14, 14, 255), cx, cy - 10 * u, 12.5 * u)
-        draw_aa_circle(hi, (lum, lum, lum, 255), cx, cy - 10 * u, 11 * u)
-        draw_aa_circle(hi, (248, 248, 248, 160), cx - 3 * u, cy - 13 * u, 4.5 * u)
-        eye_col = (248, 248, 248, 255) if lum < 110 else (18, 18, 18, 255)
-        draw_aa_circle(hi, eye_col, cx - 4 * u, cy - 10 * u, 2 * u)
-        draw_aa_circle(hi, eye_col, cx + 4 * u, cy - 10 * u, 2 * u)
+
+        # Seated boots / tattered knees peeking beneath the cloak
+        draw_aa_ellipse(hi, (16, 16, 16, 255), cx - 7.5 * u, cy + 16.0 * u, 5.2 * u, 3.4 * u)
+        draw_aa_ellipse(hi, (16, 16, 16, 255), cx + 7.5 * u, cy + 16.0 * u, 5.2 * u, 3.4 * u)
+        draw_aa_ellipse(hi, (78, 78, 78, 255), cx - 7.8 * u, cy + 15.2 * u, 3.2 * u, 1.8 * u)
+        draw_aa_ellipse(hi, (78, 78, 78, 255), cx + 7.2 * u, cy + 15.2 * u, 3.2 * u, 1.8 * u)
+
+        # Draped hunched cloak silhouette (ink outline + layered folds)
+        outer = [
+            (cx - 16.5 * u, cy + 15.0 * u),
+            (cx - 15.0 * u, cy + 3.5 * u),
+            (cx - 12.2 * u, cy - 5.5 * u),
+            (cx - 6.2 * u, cy - 9.0 * u),
+            (cx + 6.2 * u, cy - 9.0 * u),
+            (cx + 12.2 * u, cy - 5.5 * u),
+            (cx + 15.0 * u, cy + 3.5 * u),
+            (cx + 16.5 * u, cy + 15.0 * u),
+            (cx + 7.0 * u, cy + 16.8 * u),
+            (cx, cy + 15.2 * u),
+            (cx - 7.0 * u, cy + 16.8 * u),
+        ]
+        draw_aa_poly(hi, (12, 12, 12, 255), outer)
+        inner = [
+            (cx - 14.2 * u, cy + 13.6 * u),
+            (cx - 12.6 * u, cy + 3.0 * u),
+            (cx - 10.0 * u, cy - 4.4 * u),
+            (cx, cy - 7.2 * u),
+            (cx + 10.0 * u, cy - 4.4 * u),
+            (cx + 12.6 * u, cy + 3.0 * u),
+            (cx + 14.2 * u, cy + 13.6 * u),
+            (cx + 5.6 * u, cy + 15.0 * u),
+            (cx, cy + 13.8 * u),
+            (cx - 5.6 * u, cy + 15.0 * u),
+        ]
+        draw_aa_poly(hi, (robe_mid, robe_mid, robe_mid, 255), inner)
+
+        # Layered shoulder shawl / scarf mantle with vertical drapery pleats
+        shawl = [
+            (cx - 13.4 * u, cy + 0.5 * u),
+            (cx - 10.6 * u, cy - 6.2 * u),
+            (cx, cy - 8.6 * u),
+            (cx + 10.6 * u, cy - 6.2 * u),
+            (cx + 13.4 * u, cy + 0.5 * u),
+            (cx + 6.0 * u, cy + 3.2 * u),
+            (cx, cy + 1.6 * u),
+            (cx - 6.0 * u, cy + 3.2 * u),
+        ]
+        draw_aa_poly(hi, (robe_hi, robe_hi, robe_hi, 255), shawl)
+        lw_p = max(2, int(round(1.4 * u)))
+        pygame.draw.line(hi, (robe_dark, robe_dark, robe_dark, 255), (int(cx - 6.4 * u), int(cy + 2.5 * u)), (int(cx - 8.8 * u), int(cy + 14.0 * u)), lw_p)
+        pygame.draw.line(hi, (robe_dark, robe_dark, robe_dark, 255), (int(cx + 6.4 * u), int(cy + 2.5 * u)), (int(cx + 8.8 * u), int(cy + 14.0 * u)), lw_p)
+        pygame.draw.line(hi, (robe_dark, robe_dark, robe_dark, 255), (int(cx - 10.5 * u), int(cy + 5.8 * u)), (int(cx + 10.5 * u), int(cy + 5.8 * u)), max(3, int(round(2.0 * u))))
+        # Stitched patch on cloak
+        pygame.draw.rect(hi, (robe_dark, robe_dark, robe_dark, 220), (int(cx - 11.2 * u), int(cy + 7.5 * u), int(4.8 * u), int(4.2 * u)), border_radius=max(1, int(u)))
+
+        # Pointed cowl / hood framing sculpted face recess
+        hood_out = [
+            (cx - 12.6 * u, cy - 5.2 * u),
+            (cx - 11.4 * u, cy - 15.8 * u),
+            (cx - 4.2 * u, cy - 22.8 * u),
+            (cx + 1.2 * u, cy - 23.6 * u),
+            (cx + 7.6 * u, cy - 19.6 * u),
+            (cx + 11.6 * u, cy - 13.0 * u),
+            (cx + 12.6 * u, cy - 5.2 * u),
+            (cx, cy - 2.6 * u),
+        ]
+        draw_aa_poly(hi, (12, 12, 12, 255), hood_out)
+        hood_in = [
+            (cx - 10.8 * u, cy - 6.0 * u),
+            (cx - 9.6 * u, cy - 14.8 * u),
+            (cx - 3.2 * u, cy - 20.6 * u),
+            (cx + 1.4 * u, cy - 21.4 * u),
+            (cx + 6.4 * u, cy - 17.8 * u),
+            (cx + 9.8 * u, cy - 12.2 * u),
+            (cx + 10.8 * u, cy - 6.0 * u),
+            (cx, cy - 4.0 * u),
+        ]
+        draw_aa_poly(hi, (robe_hi, robe_hi, robe_hi, 255), hood_in)
+
+        # Face oval tucked beneath deep brow shadow
+        draw_aa_ellipse(hi, (18, 18, 18, 255), cx, cy - 11.0 * u, 8.2 * u, 7.6 * u)
+        if key != "devil_beggar":
+            draw_aa_ellipse(hi, (skin_l, skin_l, skin_l, 255), cx, cy - 10.2 * u, 6.8 * u, 6.2 * u)
+            draw_aa_ellipse(hi, (min(252, skin_l + 28), min(252, skin_l + 28), min(252, skin_l + 28), 165), cx - 1.8 * u, cy - 12.0 * u, 3.0 * u, 2.2 * u)
+            # Hood brow shadow over upper face
+            draw_aa_poly(hi, (24, 24, 24, 185), [(cx - 7.0 * u, cy - 13.2 * u), (cx, cy - 17.2 * u), (cx + 7.0 * u, cy - 13.2 * u), (cx, cy - 12.0 * u)])
+        eye_col = (250, 250, 250, 255) if key == "devil_beggar" else (18, 18, 18, 255)
+        draw_aa_circle(hi, eye_col, cx - 2.9 * u, cy - 10.4 * u, 1.55 * u)
+        draw_aa_circle(hi, eye_col, cx + 2.9 * u, cy - 10.4 * u, 1.55 * u)
+        if key != "devil_beggar":
+            draw_aa_circle(hi, (250, 250, 250, 220), cx - 3.3 * u, cy - 10.9 * u, 0.55 * u)
+            draw_aa_circle(hi, (250, 250, 250, 220), cx + 2.5 * u, cy - 10.9 * u, 0.55 * u)
+            # Subtle beard / scarf mouth expression
+            pygame.draw.line(hi, (42, 42, 42, 220), (int(cx - 2.2 * u), int(cy - 6.8 * u)), (int(cx + 2.2 * u), int(cy - 6.8 * u)), max(1, int(round(1.0 * u))))
+
+        # Sleeved hands outstretched holding each beggar's signature prop
+        for side in (-1, 1):
+            draw_aa_circle(hi, (14, 14, 14, 255), cx + side * 9.2 * u, cy + 7.6 * u, 3.4 * u)
+            draw_aa_circle(hi, (skin_l, skin_l, skin_l, 255), cx + side * 9.2 * u, cy + 7.6 * u, 2.3 * u)
+
+        # Unique headgear & handheld props per beggar class
+        if key == "coin_beggar":
+            # Outstretched tin bowl brimming with silver coins
+            draw_aa_ellipse(hi, (16, 16, 16, 255), cx, cy + 9.2 * u, 7.6 * u, 3.8 * u)
+            draw_aa_ellipse(hi, (198, 198, 198, 255), cx, cy + 8.6 * u, 6.2 * u, 2.7 * u)
+            for ox, oy in ((-2.4, 7.6), (0.2, 7.1), (2.6, 7.8)):
+                draw_aa_circle(hi, (252, 252, 252, 255), cx + ox * u, cy + oy * u, 1.5 * u)
+        elif key == "devil_beggar":
+            # Curved obsidian horns + floating dark ritual chalice
+            for side in (-1, 1):
+                draw_aa_poly(hi, (12, 12, 12, 255), [(cx + side * 6 * u, cy - 18 * u), (cx + side * 14 * u, cy - 27 * u), (cx + side * 10 * u, cy - 14 * u)])
+                draw_aa_poly(hi, (216, 216, 216, 255), [(cx + side * 7 * u, cy - 18 * u), (cx + side * 12.5 * u, cy - 24.5 * u), (cx + side * 9.2 * u, cy - 15 * u)])
+            draw_aa_poly(hi, (238, 238, 238, 255), [(cx - 4.4 * u, cy + 6.2 * u), (cx + 4.4 * u, cy + 6.2 * u), (cx + 1.4 * u, cy + 11.2 * u), (cx - 1.4 * u, cy + 11.2 * u)])
+            pygame.draw.line(hi, (238, 238, 238, 255), (int(cx - 3.6 * u), int(cy + 12.2 * u)), (int(cx + 3.6 * u), int(cy + 12.2 * u)), max(2, int(1.3 * u)))
+        elif key == "key_master":
+            # Brass monocle + giant ornate skeleton key across hands
+            draw_aa_ring(hi, (248, 248, 248, 255), cx + 2.9 * u, cy - 10.4 * u, 2.5 * u, max(1, int(0.8 * u)))
+            pygame.draw.line(hi, (14, 14, 14, 255), (int(cx - 8 * u), int(cy + 8 * u)), (int(cx + 9 * u), int(cy + 8 * u)), max(4, int(3.0 * u)))
+            pygame.draw.line(hi, (244, 244, 244, 255), (int(cx - 8 * u), int(cy + 8 * u)), (int(cx + 9 * u), int(cy + 8 * u)), max(2, int(1.6 * u)))
+            draw_aa_ring(hi, (244, 244, 244, 255), cx - 8.2 * u, cy + 8.0 * u, 3.4 * u, max(1, int(1.1 * u)))
+            pygame.draw.line(hi, (244, 244, 244, 255), (int(cx + 5.5 * u), int(cy + 8 * u)), (int(cx + 5.5 * u), int(cy + 11.5 * u)), max(1, int(1.1 * u)))
+            pygame.draw.line(hi, (244, 244, 244, 255), (int(cx + 8.2 * u), int(cy + 8 * u)), (int(cx + 8.2 * u), int(cy + 11.0 * u)), max(1, int(1.1 * u)))
+        elif key == "bomb_bum":
+            # Miner goggles on hood + round lit bomb
+            for gx in (-3.2, 3.2):
+                draw_aa_circle(hi, (28, 28, 28, 255), cx + gx * u, cy - 15.8 * u, 2.7 * u)
+                draw_aa_circle(hi, (236, 236, 236, 255), cx + gx * u, cy - 15.8 * u, 1.8 * u)
+            draw_aa_circle(hi, (14, 14, 14, 255), cx, cy + 8.6 * u, 5.2 * u)
+            draw_aa_circle(hi, (56, 56, 56, 255), cx, cy + 8.6 * u, 4.1 * u)
+            draw_aa_circle(hi, (220, 220, 220, 220), cx - 1.4 * u, cy + 7.2 * u, 1.3 * u)
+            draw_aa_circle(hi, (255, 255, 255, 255), cx + 2.4 * u, cy + 2.6 * u, 1.8 * u)
+        elif key == "battery_bum":
+            # Tesla shoulder rods + glowing power cell
+            for side in (-1, 1):
+                pygame.draw.line(hi, (226, 226, 226, 255), (int(cx + side * 11 * u), int(cy - 6 * u)), (int(cx + side * 14 * u), int(cy - 18 * u)), max(2, int(1.2 * u)))
+                draw_aa_circle(hi, (252, 252, 252, 255), cx + side * 14 * u, cy - 18.5 * u, 1.8 * u)
+            pygame.draw.rect(hi, (16, 16, 16, 255), (int(cx - 4.4 * u), int(cy + 4.4 * u), int(8.8 * u), int(7.6 * u)), border_radius=max(1, int(u)))
+            pygame.draw.rect(hi, (248, 248, 248, 255), (int(cx - 3.0 * u), int(cy + 5.6 * u), int(6.0 * u), int(5.2 * u)), border_radius=max(1, int(0.8 * u)))
+        elif key == "relic_beggar":
+            # Floating pilgrim halo + crystal reliquary box
+            draw_aa_ellipse(hi, (250, 250, 250, 245), cx, cy - 24.0 * u, 9.2 * u, 2.8 * u)
+            draw_aa_ellipse(hi, (18, 18, 18, 245), cx, cy - 24.0 * u, 5.2 * u, 1.3 * u)
+            draw_aa_poly(hi, (252, 252, 252, 255), [(cx, cy + 3.2 * u), (cx + 4.8 * u, cy + 8.0 * u), (cx, cy + 12.6 * u), (cx - 4.8 * u, cy + 8.0 * u)])
+        elif key == "blood_bank_keeper":
+            # Stitched apothecary mask cross + glass vial
+            pygame.draw.line(hi, (trim_l, trim_l, trim_l, 255), (int(cx - 2.6 * u), int(cy - 16.5 * u)), (int(cx + 2.6 * u), int(cy - 16.5 * u)), max(2, int(1.2 * u)))
+            pygame.draw.line(hi, (trim_l, trim_l, trim_l, 255), (int(cx), int(cy - 19.0 * u)), (int(cx), int(cy - 14.0 * u)), max(2, int(1.2 * u)))
+            draw_aa_circle(hi, (22, 22, 22, 255), cx, cy + 8.8 * u, 4.4 * u)
+            draw_aa_circle(hi, (228, 228, 228, 255), cx, cy + 9.4 * u, 3.0 * u)
+        else:
+            # rotten_beggar: bandage wrap + buzzing pale flies
+            pygame.draw.line(hi, (224, 224, 224, 230), (int(cx - 6 * u), int(cy - 13 * u)), (int(cx + 6 * u), int(cy - 11 * u)), max(2, int(1.4 * u)))
+            for fx, fy in ((-12.5, -18), (13.0, -14), (-10.0, -4)):
+                draw_aa_circle(hi, (238, 238, 238, 255), cx + fx * u, cy + fy * u, 1.4 * u)
 
     surf = render_4x_smooth(w, h, _draw_hi, blur_radius=0.25)
     _BEGGAR_CACHE[ckey] = surf
@@ -746,71 +890,141 @@ def _get_obstacle_sprite(kind, lum_base, lum_hi, size=48):
 def _draw_shopkeeper_hi(hi, hw, hh, variant):
     cx = hw // 2
     cy = int(hh * 0.58)
-    draw_aa_poly(
-        hi,
-        (14, 14, 14, 255),
-        [(cx - 64, cy + 62), (cx + 64, cy + 62), (cx + 46, cy - 16), (cx - 46, cy - 16)],
-    )
-    robe_lum = 56 if variant == "keeper_silent" else (72 if variant == "keeper_greedy" else 64)
-    draw_aa_poly(
-        hi,
-        (robe_lum, robe_lum, robe_lum, 255),
-        [(cx - 56, cy + 56), (cx + 56, cy + 56), (cx + 40, cy - 10), (cx - 40, cy - 10)],
-    )
-    draw_aa_poly(
-        hi,
-        (198, 198, 198, 235),
-        [(cx - 24, cy - 8), (cx, cy + 44), (cx + 24, cy - 8)],
-    )
-    draw_aa_circle(hi, (22, 22, 22, 255), cx, cy + 12, 6)
-    draw_aa_circle(hi, (22, 22, 22, 255), cx, cy + 32, 6)
+    robe_lum = 52 if variant == "keeper_silent" else (78 if variant == "keeper_greedy" else 64)
+    coat_hi = min(220, robe_lum + 38)
+
+    # Polished leather boots
+    draw_aa_ellipse(hi, (14, 14, 14, 255), cx - 26, cy + 72, 18, 11)
+    draw_aa_ellipse(hi, (14, 14, 14, 255), cx + 26, cy + 72, 18, 11)
+    draw_aa_ellipse(hi, (110, 110, 110, 255), cx - 28, cy + 70, 9, 5)
+    draw_aa_ellipse(hi, (110, 110, 110, 255), cx + 24, cy + 70, 9, 5)
+
+    # Tailored Victorian greatcoat with rounded shoulders & flared hem
+    coat_out = [
+        (cx - 72, cy + 68),
+        (cx - 66, cy + 16),
+        (cx - 62, cy - 10),
+        (cx - 42, cy - 24),
+        (cx + 42, cy - 24),
+        (cx + 62, cy - 10),
+        (cx + 66, cy + 16),
+        (cx + 72, cy + 68),
+        (cx + 22, cy + 72),
+        (cx, cy + 64),
+        (cx - 22, cy + 72),
+    ]
+    draw_aa_poly(hi, (12, 12, 12, 255), coat_out)
+    coat_in = [
+        (cx - 62, cy + 60),
+        (cx - 57, cy + 14),
+        (cx - 52, cy - 6),
+        (cx - 34, cy - 17),
+        (cx + 34, cy - 17),
+        (cx + 52, cy - 6),
+        (cx + 57, cy + 14),
+        (cx + 62, cy + 60),
+        (cx + 20, cy + 64),
+        (cx, cy + 56),
+        (cx - 20, cy + 64),
+    ]
+    draw_aa_poly(hi, (robe_lum, robe_lum, robe_lum, 255), coat_in)
+
+    # Shoulder cape highlights & notched coat lapels
+    draw_aa_poly(hi, (coat_hi, coat_hi, coat_hi, 235), [(cx - 54, cy - 4), (cx - 32, cy - 18), (cx - 12, cy + 28), (cx - 36, cy + 14)])
+    draw_aa_poly(hi, (coat_hi, coat_hi, coat_hi, 235), [(cx + 54, cy - 4), (cx + 32, cy - 18), (cx + 12, cy + 28), (cx + 36, cy + 14)])
+
+    # Crisp waistcoat, starched shirt V-front, bow-tie & brass buttons
+    draw_aa_poly(hi, (218, 218, 218, 245), [(cx - 24, cy - 16), (cx, cy + 44), (cx + 24, cy - 16)])
+    draw_aa_poly(hi, (24, 24, 24, 255), [(cx - 14, cy - 10), (cx, cy - 4), (cx - 14, cy + 2)])
+    draw_aa_poly(hi, (24, 24, 24, 255), [(cx + 14, cy - 10), (cx, cy - 4), (cx + 14, cy + 2)])
+    draw_aa_circle(hi, (236, 236, 236, 255), cx, cy - 4, 4)
+    for by in (10, 26, 42):
+        draw_aa_circle(hi, (20, 20, 20, 255), cx, cy + by, 4.5)
+        draw_aa_circle(hi, (236, 236, 236, 210), cx - 1, cy + by - 1, 1.5)
+    # Waist belt & silver pocket-watch chain
+    pygame.draw.rect(hi, (20, 20, 20, 255), (cx - 52, cy + 36, 104, 12), border_radius=4)
+    pygame.draw.rect(hi, (226, 226, 226, 255), (cx - 10, cy + 34, 20, 16), border_radius=3)
+    pygame.draw.rect(hi, (28, 28, 28, 255), (cx - 5, cy + 38, 10, 8), border_radius=2)
+    pygame.draw.line(hi, (224, 224, 224, 220), (cx + 12, cy + 40), (cx + 36, cy + 50), 3)
+
+    # Gloved hands folded / resting at coat sides
+    for side in (-1, 1):
+        draw_aa_ellipse(hi, (14, 14, 14, 255), cx + side * 48, cy + 32, 14, 11)
+        draw_aa_ellipse(hi, (216, 216, 216, 255), cx + side * 48, cy + 31, 10, 7.5)
 
     if variant == "keeper_twin":
-        for off_x, r_h in ((-24, 34), (24, 30)):
-            draw_aa_circle(hi, (14, 14, 14, 255), cx + off_x, cy - 42, r_h + 6)
-            draw_aa_circle(hi, (186, 186, 186, 255), cx + off_x, cy - 42, r_h)
-            draw_aa_circle(hi, (222, 222, 222, 200), cx + off_x - 8, cy - 52, r_h * 0.5)
-            draw_aa_circle(hi, (18, 18, 18, 255), cx + off_x - 10, cy - 44, 6)
-            draw_aa_circle(hi, (18, 18, 18, 255), cx + off_x + 10, cy - 44, 6)
-            draw_aa_ellipse(hi, (16, 16, 16, 255), cx + off_x, cy - 26, 12, 5)
+        for off_x, r_h in ((-28, 33), (28, 30)):
+            draw_aa_ellipse(hi, (14, 14, 14, 255), cx + off_x, cy - 46, r_h + 6, r_h + 9)
+            draw_aa_ellipse(hi, (192, 192, 192, 255), cx + off_x, cy - 46, r_h, r_h + 3)
+            draw_aa_ellipse(hi, (236, 236, 236, 195), cx + off_x - 8, cy - 56, r_h * 0.45, r_h * 0.35)
+            # Bowler hats on twins
+            pygame.draw.rect(hi, (16, 16, 16, 255), (cx + off_x - 28, cy - 78, 56, 9), border_radius=4)
+            draw_aa_ellipse(hi, (26, 26, 26, 255), cx + off_x, cy - 82, 20, 14)
+            draw_aa_circle(hi, (18, 18, 18, 255), cx + off_x - 10, cy - 46, 5.5)
+            draw_aa_circle(hi, (18, 18, 18, 255), cx + off_x + 10, cy - 46, 5.5)
+            draw_aa_ellipse(hi, (16, 16, 16, 255), cx + off_x, cy - 28, 11, 4.5)
         return
 
-    draw_aa_circle(hi, (12, 12, 12, 255), cx, cy - 46, 48)
-    head_lum = 196 if variant != "keeper_silent" else 174
-    draw_aa_circle(hi, (head_lum, head_lum, head_lum, 255), cx, cy - 46, 42)
-    draw_aa_circle(hi, (238, 238, 238, 190), cx - 12, cy - 58, 16)
+    # Sculpted jawline & oval head (no flat circle)
+    head_lum = 204 if variant != "keeper_silent" else 178
+    draw_aa_ellipse(hi, (12, 12, 12, 255), cx, cy - 50, 44, 49)
+    draw_aa_ellipse(hi, (head_lum, head_lum, head_lum, 255), cx, cy - 50, 38, 43)
+    draw_aa_ellipse(hi, (242, 242, 242, 185), cx - 11, cy - 62, 14, 12)
+    # Shadowed cheekbones
+    draw_aa_ellipse(hi, (120, 120, 120, 110), cx - 22, cy - 38, 9, 6)
+    draw_aa_ellipse(hi, (120, 120, 120, 110), cx + 22, cy - 38, 9, 6)
 
     if variant == "keeper_classic":
-        pygame.draw.rect(hi, (14, 14, 14, 255), (cx - 48, cy - 90, 96, 14), border_radius=5)
-        pygame.draw.rect(hi, (26, 26, 26, 255), (cx - 32, cy - 134, 64, 48), border_radius=6)
-        pygame.draw.rect(hi, (216, 216, 216, 255), (cx - 32, cy - 98, 64, 10), border_radius=2)
-        draw_aa_circle(hi, (16, 16, 16, 255), cx - 15, cy - 48, 8)
-        draw_aa_circle(hi, (16, 16, 16, 255), cx + 15, cy - 48, 8)
-        draw_aa_ring(hi, (244, 244, 244, 255), cx + 15, cy - 48, 12, 3)
-        pygame.draw.line(hi, (212, 212, 212, 220), (cx + 26, cy - 42), (cx + 34, cy - 14), 3)
-        draw_aa_ellipse(hi, (18, 18, 18, 255), cx, cy - 24, 14, 6)
+        # Tall silk top hat + silver band
+        pygame.draw.rect(hi, (14, 14, 14, 255), (cx - 54, cy - 92, 108, 14), border_radius=6)
+        pygame.draw.rect(hi, (28, 28, 28, 255), (cx - 34, cy - 140, 68, 52), border_radius=6)
+        pygame.draw.rect(hi, (228, 228, 228, 255), (cx - 34, cy - 102, 68, 10), border_radius=2)
+        pygame.draw.line(hi, (112, 112, 112, 190), (cx - 24, cy - 134), (cx - 24, cy - 104), 5)
+        draw_aa_circle(hi, (16, 16, 16, 255), cx - 14, cy - 50, 7.5)
+        draw_aa_circle(hi, (16, 16, 16, 255), cx + 14, cy - 50, 7.5)
+        draw_aa_circle(hi, (248, 248, 248, 230), cx - 16, cy - 52, 2.2)
+        draw_aa_ring(hi, (248, 248, 248, 255), cx + 14, cy - 50, 12, 3)
+        pygame.draw.line(hi, (220, 220, 220, 220), (cx + 25, cy - 44), (cx + 34, cy - 16), 3)
+        # Handlebar noir mustache
+        draw_aa_poly(hi, (26, 26, 26, 255), [(cx - 24, cy - 30), (cx, cy - 35), (cx + 24, cy - 30), (cx + 12, cy - 23), (cx, cy - 28), (cx - 12, cy - 23)])
     elif variant == "keeper_greedy":
+        # Jeweled merchant crown + bulging coin sacks
         draw_aa_poly(
             hi,
-            (236, 236, 236, 255),
-            [(cx - 34, cy - 82), (cx - 26, cy - 116), (cx - 8, cy - 92), (cx, cy - 122), (cx + 8, cy - 92), (cx + 26, cy - 116), (cx + 34, cy - 82)],
+            (14, 14, 14, 255),
+            [(cx - 40, cy - 82), (cx - 32, cy - 126), (cx - 10, cy - 98), (cx, cy - 134), (cx + 10, cy - 98), (cx + 32, cy - 126), (cx + 40, cy - 82)],
         )
-        pygame.draw.rect(hi, (14, 14, 14, 255), (cx - 22, cy - 58, 10, 22), border_radius=3)
-        pygame.draw.rect(hi, (14, 14, 14, 255), (cx + 12, cy - 58, 10, 22), border_radius=3)
-        draw_aa_ellipse(hi, (22, 22, 22, 255), cx, cy - 24, 22, 9)
-        pygame.draw.line(hi, (236, 236, 236, 255), (cx - 12, cy - 24), (cx + 12, cy - 24), 4)
-        draw_aa_circle(hi, (196, 196, 196, 255), cx - 54, cy + 44, 18)
-        draw_aa_circle(hi, (196, 196, 196, 255), cx + 54, cy + 44, 18)
+        draw_aa_poly(
+            hi,
+            (240, 240, 240, 255),
+            [(cx - 34, cy - 84), (cx - 26, cy - 118), (cx - 8, cy - 94), (cx, cy - 124), (cx + 8, cy - 94), (cx + 26, cy - 118), (cx + 34, cy - 84)],
+        )
+        for jx in (cx - 20, cx, cx + 20):
+            draw_aa_circle(hi, (28, 28, 28, 255), jx, cy - 92, 4.5)
+        pygame.draw.rect(hi, (14, 14, 14, 255), (cx - 21, cy - 60, 10, 20), border_radius=3)
+        pygame.draw.rect(hi, (14, 14, 14, 255), (cx + 11, cy - 60, 10, 20), border_radius=3)
+        draw_aa_ellipse(hi, (22, 22, 22, 255), cx, cy - 26, 20, 8)
+        pygame.draw.line(hi, (242, 242, 242, 255), (cx - 13, cy - 26), (cx + 13, cy - 26), 4)
+        for sx in (-60, 60):
+            draw_aa_circle(hi, (16, 16, 16, 255), cx + sx, cy + 48, 20)
+            draw_aa_circle(hi, (206, 206, 206, 255), cx + sx, cy + 48, 15)
+            pygame.draw.line(hi, (36, 36, 36, 255), (cx + sx - 7, cy + 36), (cx + sx + 7, cy + 36), 4)
     else:
+        # keeper_silent: pointed apothecary cowl, bandage blindfold, stitched grin
         draw_aa_poly(
             hi,
-            (32, 32, 32, 255),
-            [(cx - 48, cy - 30), (cx - 38, cy - 92), (cx, cy - 112), (cx + 38, cy - 92), (cx + 48, cy - 30)],
+            (18, 18, 18, 255),
+            [(cx - 52, cy - 26), (cx - 42, cy - 96), (cx, cy - 122), (cx + 42, cy - 96), (cx + 52, cy - 26)],
         )
-        pygame.draw.rect(hi, (236, 236, 236, 255), (cx - 36, cy - 56, 72, 16), border_radius=4)
-        pygame.draw.line(hi, (20, 20, 20, 255), (cx - 14, cy - 24), (cx + 14, cy - 24), 4)
-        for sx in (-8, 0, 8):
-            pygame.draw.line(hi, (20, 20, 20, 255), (cx + sx, cy - 30), (cx + sx, cy - 18), 3)
+        draw_aa_poly(
+            hi,
+            (46, 46, 46, 255),
+            [(cx - 44, cy - 30), (cx - 35, cy - 90), (cx, cy - 112), (cx + 35, cy - 90), (cx + 44, cy - 30)],
+        )
+        pygame.draw.rect(hi, (240, 240, 240, 255), (cx - 34, cy - 60, 68, 16), border_radius=4)
+        pygame.draw.line(hi, (16, 16, 16, 255), (cx - 16, cy - 26), (cx + 16, cy - 26), 4)
+        for sx in (-10, 0, 10):
+            pygame.draw.line(hi, (16, 16, 16, 255), (cx + sx, cy - 32), (cx + sx, cy - 20), 3)
 
 
 def _get_shopkeeper_sprite(variant):
@@ -818,10 +1032,10 @@ def _get_shopkeeper_sprite(variant):
     if cached is not None:
         return cached
     surf = render_4x_smooth(
-        48,
         56,
+        64,
         lambda hi, hw, hh: _draw_shopkeeper_hi(hi, hw, hh, variant),
-        blur_radius=0.32,
+        blur_radius=0.30,
     )
     _SHOPKEEPER_CACHE[variant] = surf
     return surf

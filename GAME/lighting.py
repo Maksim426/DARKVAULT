@@ -164,6 +164,66 @@ def _vignette_surf(w, h, strength):
     return surf
 
 
+_GOD_RAYS_CACHE = {}
+_FILM_GRAIN_CACHE = {}
+
+
+def _get_god_rays_surf(w, h):
+    """Cached premultiplied black-edged diagonal cathedral light shafts for Ultra noir graphics."""
+    key = (int(w), int(h))
+    cached = _GOD_RAYS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if len(_GOD_RAYS_CACHE) >= 4:
+        _GOD_RAYS_CACHE.clear()
+    surf = _make_opaque((int(w), int(h)))
+    surf.fill((0, 0, 0))
+    # 3 slanted volumetric dust beams sweeping from upper-left to lower-right
+    beams = (
+        (0.08, 0.22, 0.34, 0.56, 13),
+        (0.42, 0.55, 0.70, 0.90, 16),
+        (0.76, 0.87, 1.04, 1.18, 10),
+    )
+    for x0_f, x1_f, bx0_f, bx1_f, peak in beams:
+        # Multi-pass nested trapezoids approximate soft Gaussian shaft falloff without per-pixel loops
+        for frac, lum_scale in ((1.0, 0.32), (0.68, 0.58), (0.36, 1.0)):
+            cx_top = (x0_f + x1_f) * 0.5
+            hw_top = (x1_f - x0_f) * 0.5 * frac
+            cx_bot = (bx0_f + bx1_f) * 0.5
+            hw_bot = (bx1_f - bx0_f) * 0.5 * frac
+            val = max(2, int(round(peak * lum_scale)))
+            pts = [
+                (int(w * (cx_top - hw_top)), 0),
+                (int(w * (cx_top + hw_top)), 0),
+                (int(w * (cx_bot + hw_bot)), int(h)),
+                (int(w * (cx_bot - hw_bot)), int(h)),
+            ]
+            pygame.draw.polygon(surf, (val, val, val), pts)
+    _GOD_RAYS_CACHE[key] = surf
+    return surf
+
+
+def _get_film_grain_surf(variant):
+    """Tiny cached 160x90 silver-halide film-grain tile blitted cheaply on Ultra PC."""
+    v = int(variant) % 3
+    cached = _FILM_GRAIN_CACHE.get(v)
+    if cached is not None:
+        return cached
+    tw, th = 160, 90
+    surf = _make_opaque((tw, th))
+    surf.fill((0, 0, 0))
+    seed = (v + 1) * 19381
+    for i in range(210):
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        gx = seed % tw
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        gy = seed % th
+        val = 10 + (seed % 11)
+        surf.fill((val, val, val), (gx, gy, 1, 1))
+    _FILM_GRAIN_CACHE[v] = surf
+    return surf
+
+
 class LightingSystem:
     def __init__(self, width=SCREEN_WIDTH, height=SCREEN_HEIGHT):
         self.width = int(width)
@@ -710,30 +770,32 @@ class LightingSystem:
             entity_casters=ent_casters,
         )
         if not preview_mode:
-            sec_lights = []
-            for obs in room.obstacles:
-                if obs.alive and obs.kind == "brazier":
-                    bf_s = 0.94 + 0.06 * math.sin(q_t * 0.23 + obs.rect.x * 0.05)
-                    sec_lights.append((obs.rect.centerx, obs.rect.centery, 265.0 * bf_s, 0.64 * bf_s))
-            for idx_t, (tx, ty) in enumerate(getattr(room, "torch_positions", ())):
-                tf_s = 0.93 + 0.07 * math.sin(q_t * 0.17 + idx_t * 1.9)
-                sec_lights.append((tx, ty, 248.0 * tf_s, 0.56 * tf_s))
-            sec_lights.sort(key=lambda s: (s[0] - focus_x) ** 2 + (s[1] - focus_y) ** 2)
-            q_cur = _settings.GAME_SETTINGS.get("effects_quality", "medium")
-            if _settings.is_android():
-                max_sec = 2 if q_cur in ("high", "ultra") else (1 if q_cur == "medium" else 0)
-            else:
-                max_sec = 6 if self._is_ultra_pc() else (4 if q_cur == "high" else 2)
-            cast_ent_sec = (not _settings.is_android()) and q_cur in ("high", "ultra")
-            for slx, sly, s_reach, s_int in sec_lights[:max_sec]:
-                self._cast_obstacle_shadows(
-                    slx,
-                    sly,
-                    room.obstacles,
-                    shadow_reach=s_reach,
-                    intensity=s_int,
-                    entity_casters=ent_casters if cast_ent_sec else None,
-                )
+            sec_mult = float(cfg.get("shadow_sec_mult", 0.65))
+            if sec_mult > 0.05:
+                sec_lights = []
+                for obs in room.obstacles:
+                    if obs.alive and obs.kind == "brazier":
+                        bf_s = 0.94 + 0.06 * math.sin(q_t * 0.23 + obs.rect.x * 0.05)
+                        sec_lights.append((obs.rect.centerx, obs.rect.centery, 250.0 * bf_s, 0.44 * sec_mult * bf_s))
+                for idx_t, (tx, ty) in enumerate(getattr(room, "torch_positions", ())):
+                    tf_s = 0.93 + 0.07 * math.sin(q_t * 0.17 + idx_t * 1.9)
+                    sec_lights.append((tx, ty, 232.0 * tf_s, 0.38 * sec_mult * tf_s))
+                sec_lights.sort(key=lambda s: (s[0] - focus_x) ** 2 + (s[1] - focus_y) ** 2)
+                q_cur = _settings.GAME_SETTINGS.get("effects_quality", "medium")
+                if _settings.is_android():
+                    max_sec = 2 if q_cur in ("high", "ultra") else (1 if q_cur == "medium" else 0)
+                else:
+                    max_sec = 5 if self._is_ultra_pc() else (3 if q_cur == "high" else 1)
+                cast_ent_sec = (not _settings.is_android()) and q_cur in ("high", "ultra")
+                for slx, sly, s_reach, s_int in sec_lights[:max_sec]:
+                    self._cast_obstacle_shadows(
+                        slx,
+                        sly,
+                        room.obstacles,
+                        shadow_reach=s_reach,
+                        intensity=s_int,
+                        entity_casters=ent_casters if cast_ent_sec else None,
+                    )
 
         mult_flag = _blend_mult_flag()
         if self.lw == self.width and self.lh == self.height:
@@ -769,18 +831,19 @@ class LightingSystem:
         self._ensure_display_formats(screen)
         fuel = clamp(lantern_fuel, 0.14, 1.75)
         base_amb = room.theme.get("ambient", 0.48)
-        amb = int(clamp(round(255 * base_amb * (0.64 + 0.36 * min(1.0, fuel))), 82, 188))
+        amb_bias = int(cfg.get("ambient_bias", 0))
+        amb = int(clamp(round(255 * base_amb * (0.64 + 0.36 * min(1.0, fuel))) + amb_bias, 62, 212))
         if not cfg.get("vignette", True):
-            amb = min(204, amb + 20)
+            amb = min(218, amb + 14)
         self.light_buf.fill((amb, amb, amb))
 
         q_t = int(time_acc * 0.5) * 2.0
         flicker = 1.0 + 0.024 * math.sin(q_t * 0.19) + 0.010 * math.sin(q_t * 0.47)
         main_rad = clamp(348.0 * fuel * flicker, 150.0, 610.0)
-        main_lum = int(clamp(216 * (0.52 + 0.48 * min(1.0, fuel)), 112, 232))
+        main_lum = int(clamp(216 * (0.52 + 0.48 * min(1.0, fuel)), 112, 242))
         self._blit_light(focus_x, focus_y, main_rad, main_lum)
-        if self._is_ultra_pc():
-            self._blit_light(focus_x, focus_y, main_rad * 0.36, int(main_lum * 0.22))
+        if cfg.get("rim_light", False) and not _settings.is_android():
+            self._blit_light(focus_x, focus_y, main_rad * 0.42, int(main_lum * (0.28 if self._is_ultra_pc() else 0.14)))
 
         ax, ay = aim_dir
         if ax != 0.0 or ay != 0.0:
@@ -864,7 +927,8 @@ class LightingSystem:
                 self._blit_light(lx, ly, max(85.0, lrad * 1.25), int(clamp(lalpha * 0.74, 40, 175)))
 
         if cfg.get("vignette", True):
-            vig_str = int(clamp(98 - 24 * min(1.0, fuel), 48, 112))
+            vig_mult = float(cfg.get("vignette_mult", 1.0))
+            vig_str = int(clamp((98 - 22 * min(1.0, fuel)) * vig_mult, 44, 152))
             self.light_buf.blit(_vignette_surf(self.lw, self.lh, vig_str), (0, 0))
 
         mult_flag = _blend_mult_flag()
@@ -912,3 +976,22 @@ class LightingSystem:
             for mon in getattr(room, "monoliths", ()):
                 if mon.alive:
                     screen.blit(m_bloom, (int(round(mon.x - hw_m)), int(round(mon.y - 8 - hh_m))), special_flags=add_flag)
+            for ped in getattr(room, "pedestals", ()):
+                if ped.alive:
+                    screen.blit(m_bloom, (int(round(ped.x - hw_m)), int(round(ped.y - 10 - hh_m))), special_flags=add_flag)
+
+        if cfg.get("god_rays", False) and self._is_ultra_pc() and not preview_mode:
+            add_flag = _blend_add_flag()
+            rays = _get_god_rays_surf(self.width, self.height)
+            sway_x = int(round(math.sin(time_acc * 0.022) * 18.0))
+            screen.blit(rays, (sway_x, 0), special_flags=add_flag)
+
+        if cfg.get("film_grain", False) and self._is_ultra_pc() and not preview_mode:
+            add_flag = _blend_add_flag()
+            tile = _get_film_grain_surf(int(time_acc * 0.25) % 3)
+            tw, th = tile.get_size()
+            ox = -int((time_acc * 11) % tw) // 2
+            oy = -int((time_acc * 7) % th) // 2
+            for gy in range(oy, self.height, th * 2):
+                for gx in range(ox, self.width, tw * 2):
+                    screen.blit(tile, (gx, gy), special_flags=add_flag)

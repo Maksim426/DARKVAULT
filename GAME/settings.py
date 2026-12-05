@@ -66,6 +66,10 @@ GAME_MODES = [
     "free_roam",
     "boss_rush",
     "chaos_draft",
+    "glass_cannon",
+    "eclipse_curse",
+    "ricochet_arena",
+    "vampire_pact",
 ]
 
 ENDLESS_MODIFIERS = [
@@ -466,44 +470,68 @@ EFFECTS_PRESETS = {
         "light_w": 256,
         "light_h": 144,
         "shadows": False,
-        "dust_mult": 0.25,
+        "dust_mult": 0.18,
         "max_particles": 40,
         "glow": False,
         "vignette": False,
         "bloom": False,
+        "god_rays": False,
+        "film_grain": False,
+        "rim_light": False,
+        "ambient_bias": 24,
+        "vignette_mult": 0.0,
+        "shadow_sec_mult": 0.0,
         "smooth_scale": False,
     },
     "medium": {
-        "light_w": 480,
-        "light_h": 270,
+        "light_w": 512,
+        "light_h": 288,
         "shadows": True,
-        "dust_mult": 0.65,
-        "max_particles": 90,
+        "dust_mult": 0.60,
+        "max_particles": 95,
         "glow": True,
         "vignette": True,
         "bloom": False,
+        "god_rays": False,
+        "film_grain": False,
+        "rim_light": False,
+        "ambient_bias": 4,
+        "vignette_mult": 0.78,
+        "shadow_sec_mult": 0.58,
         "smooth_scale": True,
     },
     "high": {
         "light_w": 960,
         "light_h": 540,
         "shadows": True,
-        "dust_mult": 1.0,
-        "max_particles": 170,
+        "dust_mult": 1.15,
+        "max_particles": 180,
         "glow": True,
         "vignette": True,
         "bloom": False,
+        "god_rays": False,
+        "film_grain": False,
+        "rim_light": True,
+        "ambient_bias": -8,
+        "vignette_mult": 1.04,
+        "shadow_sec_mult": 0.72,
         "smooth_scale": True,
     },
     "ultra": {
         "light_w": 1280,
         "light_h": 720,
         "shadows": True,
-        "dust_mult": 1.5,
-        "max_particles": 260,
+        "dust_mult": 1.75,
+        "max_particles": 280,
         "glow": True,
         "vignette": True,
         "bloom": True,
+        "god_rays": True,
+        "film_grain": True,
+        "rim_light": True,
+        "ambient_bias": -16,
+        "vignette_mult": 1.24,
+        "shadow_sec_mult": 0.82,
         "smooth_scale": True,
     },
 }
@@ -1963,28 +1991,22 @@ def draw_monochrome_shadow(surf, x, y, w, h, alpha=105):
 
 
 def draw_dynamic_shadow(surf, x, y, w, h, light_sources=None, air_z=0.0, alpha=110):
-    """Draw grounded contact occlusion + multi-light directional shadows reacting smoothly to nearby lights."""
+    """Draw a single unified grounded contact-occlusion shadow under an entity.
+
+    Directional cast shadows are rendered exclusively by LightingSystem.render_floor_shadows()
+    so sprite contact occlusion never double-stacks or overlaps with raycast floor shadows.
+    """
     az = max(0.0, float(air_z))
+    cfg = get_effects_config()
+    raycast_on = bool(cfg.get("shadows", True))
+
+    # Subtle height-aware shift along the strongest light only when airborne (jumping/flying)
     off_x = 0.0
-    off_y = 1.0 if az <= 0.5 else 2.0
-    eff_alpha = float(alpha)
-
-    # 1. Grounded contact occlusion directly beneath the entity so grounded sprites sit firmly on stone
-    if az < 28.0:
-        contact_fade = max(0.0, 1.0 - az / 28.0)
-        c_alpha = eff_alpha * 0.78 * (contact_fade ** 1.15)
-        if c_alpha >= 10.0:
-            cw = max(8, w * (0.84 - 0.14 * (1.0 - contact_fade)))
-            ch = max(4, h * (0.76 - 0.14 * (1.0 - contact_fade)))
-            csh = get_shadow_surf(cw, ch, c_alpha)
-            cx = int(round((x - csh.get_width() * 0.5) / 2.0)) * 2
-            cy = int(round((y + 1.0 - csh.get_height() * 0.5) / 2.0)) * 2
-            surf.blit(csh, (cx, cy))
-
-    # 2. Weighted multi-light directional cast shadow + optional secondary opposing penumbra shadow
-    sec_shadow = None
-    if light_sources:
-        weighted_vecs = []
+    off_y = 1.0
+    if light_sources and az > 1.5:
+        best_w = 0.0
+        best_dx = 0.0
+        best_dy = 0.0
         for src in light_sources:
             if not src or len(src) < 2:
                 continue
@@ -1998,94 +2020,29 @@ def draw_dynamic_shadow(surf, x, y, w, h, light_sources=None, air_z=0.0, alpha=1
             if d2 < 4.0:
                 continue
             dist = math.sqrt(d2)
-            reach = max(40.0, lrad * 1.55)
+            reach = max(48.0, lrad * 1.45)
             if dist > reach:
                 continue
             falloff = max(0.0, 1.0 - dist / reach) * lint
-            if falloff > 0.02:
-                weighted_vecs.append((falloff, dx / dist, dy / dist))
+            if falloff > best_w:
+                best_w = falloff
+                best_dx = dx / dist
+                best_dy = dy / dist
+        if best_w > 0.03:
+            shift = min(10.0, az * 0.16 * (0.4 + 0.6 * min(1.0, best_w)))
+            off_x = best_dx * shift
+            off_y = 1.0 + best_dy * shift * 0.55
 
-        if weighted_vecs:
-            weighted_vecs.sort(key=lambda item: item[0], reverse=True)
-            best_weight, best_dx, best_dy = weighted_vecs[0]
-            # Smoothly blend nearby aligned sources while preserving crisp opposing secondary shadow
-            vx_sum = best_dx * best_weight
-            vy_sum = best_dy * best_weight
-            w_sum = best_weight
-            for sw_i, sdx, sdy in weighted_vecs[1:4]:
-                dot = best_dx * sdx + best_dy * sdy
-                if dot >= 0.35:
-                    vx_sum += sdx * sw_i * 0.65
-                    vy_sum += sdy * sw_i * 0.65
-                    w_sum += sw_i * 0.65
-                elif sec_shadow is None and sw_i >= 0.22 and (not is_android()) and get_effects_config().get("shadows", True):
-                    sec_shadow = (sw_i, sdx, sdy)
-            v_len = math.hypot(vx_sum, vy_sum)
-            if v_len > 1e-4:
-                best_dx = vx_sum / v_len
-                best_dy = vy_sum / v_len
-            eff_weight = min(1.35, w_sum)
+    elev_scale = max(0.56, 1.0 - az * 0.0085)
+    # Keep contact occlusion crisp and subtle when raycast floor shadows are active (no dark double halo)
+    base_mult = 0.62 if raycast_on else 0.78
+    eff_alpha = float(alpha) * base_mult * max(0.36, 1.0 - az * 0.012)
+    if eff_alpha < 8.0:
+        return
 
-            if az <= 0.5:
-                shift = min(6.2, 1.4 + eff_weight * 3.6)
-                off_x = best_dx * shift
-                off_y = best_dy * shift * 0.56 + 1.0
-            else:
-                shift = min(16.0, 2.4 + eff_weight * 8.4 + az * 0.16)
-                off_x = best_dx * shift
-                off_y = best_dy * shift * 0.72 + 1.5
-            eff_alpha = min(176.0, eff_alpha * (0.82 + min(1.0, eff_weight) * 0.32))
-
-    elev_scale = max(0.54, 1.0 - az * 0.0085)
-    eff_alpha *= max(0.42, 1.0 - az * 0.011)
-
-    # True stretched directional cast shadows projected away from active lights (works on BOTH PC & Android!)
-    if light_sources and (abs(off_x) > 0.35 or abs(off_y - 1.0) > 0.35):
-        vlen = math.hypot(off_x, off_y - 1.0) or 1.0
-        cast_dx = off_x / vlen
-        cast_dy = (off_y - 1.0) / vlen
-        cast_len = clamp(w * (0.58 + min(0.75, vlen * 0.11)) + az * 0.55, 10.0, max(28.0, w * 1.48))
-        _draw_projected_shadow_wedge(
-            surf,
-            x,
-            y,
-            w * elev_scale,
-            h * elev_scale,
-            cast_dx,
-            cast_dy,
-            cast_len,
-            eff_alpha * 0.62,
-        )
-
-    if sec_shadow is not None:
-        sec_w, sdx, sdy = sec_shadow
-        s_shift = min(7.5, 1.6 + sec_w * 4.2 + az * 0.08)
-        sx_off = sdx * s_shift
-        sy_off = sdy * s_shift * 0.58 + 1.2
-        sec_alpha = max(16.0, min(92.0, eff_alpha * 0.42 * min(1.0, sec_w)))
-        _draw_projected_shadow_wedge(
-            surf,
-            x,
-            y,
-            w * elev_scale * 0.88,
-            h * elev_scale * 0.88,
-            sdx,
-            sdy,
-            clamp(w * (0.44 + sec_w * 0.36), 8.0, w * 1.05),
-            sec_alpha * 0.68,
-        )
-        sec_sh = get_shadow_surf(
-            max(8, w * elev_scale * (1.0 + min(0.16, abs(sx_off) * 0.012))),
-            max(4, h * elev_scale * (1.0 + min(0.10, abs(sy_off) * 0.008))),
-            sec_alpha * 0.72,
-        )
-        sbx = int(round((x + sx_off - sec_sh.get_width() * 0.5) / 2.0)) * 2
-        sby = int(round((y + sy_off - sec_sh.get_height() * 0.5) / 2.0)) * 2
-        surf.blit(sec_sh, (sbx, sby))
-
-    sw = max(8, w * elev_scale * (1.0 + min(0.24, abs(off_x) * 0.022)))
-    sh_h = max(4, h * elev_scale * (1.0 + min(0.14, abs(off_y) * 0.014)))
-    sh = get_shadow_surf(sw, sh_h, eff_alpha * 0.76)
+    sw = max(8, w * 0.90 * elev_scale)
+    sh_h = max(4, h * 0.80 * elev_scale)
+    sh = get_shadow_surf(sw, sh_h, eff_alpha)
     bx = int(round((x + off_x - sh.get_width() * 0.5) / 2.0)) * 2
     by = int(round((y + off_y - sh.get_height() * 0.5) / 2.0)) * 2
     surf.blit(sh, (bx, by))
