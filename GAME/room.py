@@ -31,6 +31,7 @@ from settings import (
     get_glow_surf,
     get_particle_surf,
     get_shadow_surf,
+    get_stone_grain_overlay,
     gray,
     render_4x_smooth,
 )
@@ -469,100 +470,163 @@ def _draw_obstacle_hi(hi, hw, hh, kind, lum_base, lum_hi):
     cx = hw // 2
     cy = hh // 2
     if kind == "pit":
-        pygame.draw.rect(hi, (46, 46, 46, 230), (6, 6, hw - 12, hh - 12), border_radius=26)
-        pygame.draw.rect(hi, (22, 22, 22, 245), (14, 14, hw - 28, hh - 28), border_radius=22)
-        pygame.draw.rect(hi, (4, 4, 4, 255), (22, 22, hw - 44, hh - 44), border_radius=18)
-        pygame.draw.rect(hi, (72, 72, 72, 210), (10, 10, hw - 20, hh - 20), 5, border_radius=24)
-        pygame.draw.line(hi, (96, 96, 96, 175), (26, 16), (hw - 26, 16), 3)
+        # Stepped abyssal chasm with crumbling masonry teeth and depth gradient
+        pygame.draw.rect(hi, (54, 54, 54, 236), (4, 4, hw - 8, hh - 8), border_radius=26)
+        pygame.draw.rect(hi, (28, 28, 28, 248), (12, 12, hw - 24, hh - 24), border_radius=22)
+        pygame.draw.rect(hi, (12, 12, 12, 255), (20, 20, hw - 40, hh - 40), border_radius=18)
+        pygame.draw.rect(hi, (3, 3, 3, 255), (28, 28, hw - 56, hh - 56), border_radius=14)
+        # Crumbling brick edge blocks around rim
+        for bx in range(28, hw - 36, 26):
+            pygame.draw.rect(hi, (74, 74, 74, 220), (bx, 8, 20, 11), border_radius=3)
+            pygame.draw.line(hi, (118, 118, 118, 200), (bx + 2, 10), (bx + 18, 10), 2)
+            pygame.draw.rect(hi, (34, 34, 34, 220), (bx + 2, hh - 19, 18, 10), border_radius=3)
+        for by in range(30, hh - 36, 26):
+            pygame.draw.rect(hi, (58, 58, 58, 210), (8, by, 10, 19), border_radius=3)
+            pygame.draw.rect(hi, (44, 44, 44, 210), (hw - 18, by, 10, 19), border_radius=3)
+        pygame.draw.rect(hi, (88, 88, 88, 215), (9, 9, hw - 18, hh - 18), 4, border_radius=24)
     elif kind == "spike":
-        pygame.draw.rect(hi, (24, 24, 24, 248), (12, 12, hw - 24, hh - 24), border_radius=16)
-        pygame.draw.rect(hi, (88, 88, 88, 225), (12, 12, hw - 24, hh - 24), 4, border_radius=16)
-        for sx in (cx - 38, cx + 38):
-            for sy in (cy - 38, cy + 38):
-                draw_aa_poly(hi, (12, 12, 12, 255), [(sx - 22, sy + 22), (sx + 22, sy + 22), (sx, sy - 28)])
-                draw_aa_poly(hi, (206, 206, 206, 255), [(sx - 15, sy + 15), (sx + 15, sy + 15), (sx, sy - 22)])
-                draw_aa_poly(hi, (246, 246, 246, 230), [(sx - 7, sy + 12), (sx, sy + 12), (sx, sy - 20)])
+        # Riveted heavy iron grate with drainage slats and 4-faceted brushed-steel pyramid spikes
+        pygame.draw.rect(hi, (16, 16, 16, 252), (10, 10, hw - 20, hh - 20), border_radius=16)
+        pygame.draw.rect(hi, (38, 38, 38, 248), (15, 15, hw - 30, hh - 30), border_radius=13)
+        for gy in range(28, hh - 26, 18):
+            pygame.draw.line(hi, (12, 12, 12, 230), (22, gy), (hw - 22, gy), 5)
+            pygame.draw.line(hi, (76, 76, 76, 175), (22, gy + 4), (hw - 22, gy + 4), 2)
+        pygame.draw.rect(hi, (104, 104, 104, 235), (12, 12, hw - 24, hh - 24), 4, border_radius=16)
+        for rx, ry in ((22, 22), (hw - 22, 22), (22, hh - 22), (hw - 22, hh - 22)):
+            draw_aa_circle(hi, (12, 12, 12, 255), rx, ry, 6)
+            draw_aa_circle(hi, (158, 158, 158, 240), rx - 1, ry - 1, 3)
+        for sx in (cx - 36, cx + 36):
+            for sy in (cy - 34, cy + 38):
+                draw_aa_ellipse(hi, (6, 6, 6, 210), sx, sy + 18, 22, 9)
+                draw_aa_poly(hi, (12, 12, 12, 255), [(sx - 23, sy + 21), (sx + 23, sy + 21), (sx, sy - 30)])
+                # Right shaded facet + left specular brushed steel facet
+                draw_aa_poly(hi, (132, 132, 132, 255), [(sx, sy + 16), (sx + 16, sy + 15), (sx, sy - 23)])
+                draw_aa_poly(hi, (226, 226, 226, 255), [(sx - 16, sy + 15), (sx, sy + 16), (sx, sy - 23)])
+                pygame.draw.line(hi, (254, 254, 254, 240), (sx, sy - 22), (sx - 2, sy + 14), 3)
     elif kind == "pillar":
-        pygame.draw.rect(hi, (14, 14, 14, 255), (16, 16, hw - 32, hh - 24), border_radius=18)
-        pygame.draw.rect(hi, (max(24, lum_base - 18), max(24, lum_base - 18), max(24, lum_base - 18), 255), (22, 26, hw - 44, hh - 40), border_radius=12)
-        for fx in range(-36, 40, 18):
-            pygame.draw.line(hi, (36, 36, 36, 180), (cx + fx, 48), (cx + fx, hh - 24), 4)
-        pygame.draw.rect(hi, (lum_base, lum_base, lum_base, 255), (18, 14, hw - 36, 52), border_radius=12)
-        pygame.draw.rect(hi, (lum_hi, lum_hi, lum_hi, 235), (24, 18, hw - 48, 36), border_radius=8)
-        pygame.draw.rect(hi, (min(255, lum_hi + 28), min(255, lum_hi + 28), min(255, lum_hi + 28), 210), (26, 20, hw - 52, 8), border_radius=4)
-        pygame.draw.line(hi, (22, 22, 22, 190), (cx - 18, 28), (cx + 12, 48), 3)
+        # Fluted carved gothic stone column with stepped plinth, iron band, and weathered capital
+        pygame.draw.rect(hi, (12, 12, 12, 255), (12, hh - 40, hw - 24, 30), border_radius=10)
+        pygame.draw.rect(hi, (max(32, lum_base - 14), max(32, lum_base - 14), max(32, lum_base - 14), 255), (18, hh - 34, hw - 36, 18), border_radius=7)
+        pygame.draw.rect(hi, (12, 12, 12, 255), (18, 16, hw - 36, hh - 38), border_radius=16)
+        shaft_l = max(30, lum_base - 12)
+        pygame.draw.rect(hi, (shaft_l, shaft_l, shaft_l, 255), (24, 30, hw - 48, hh - 56), border_radius=10)
+        # Carved vertical flutes with shadow + specular ridge
+        for fx in range(-38, 42, 16):
+            pygame.draw.line(hi, (max(14, shaft_l - 34), max(14, shaft_l - 34), max(14, shaft_l - 34), 220), (cx + fx, 56), (cx + fx, hh - 32), 5)
+            pygame.draw.line(hi, (min(242, shaft_l + 32), min(242, shaft_l + 32), min(242, shaft_l + 32), 185), (cx + fx + 4, 56), (cx + fx + 4, hh - 32), 2)
+        # Iron reinforcement collar with rivets
+        pygame.draw.rect(hi, (22, 22, 22, 245), (22, cy + 16, hw - 44, 16), border_radius=3)
+        pygame.draw.line(hi, (min(238, lum_hi + 22), min(238, lum_hi + 22), min(238, lum_hi + 22), 210), (24, cy + 18), (hw - 24, cy + 18), 2)
+        for rx in (cx - 32, cx, cx + 32):
+            draw_aa_circle(hi, (min(248, lum_hi + 36), min(248, lum_hi + 36), min(248, lum_hi + 36), 240), rx, cy + 24, 3)
+        # Stepped carved capital crown
+        pygame.draw.rect(hi, (12, 12, 12, 255), (12, 10, hw - 24, 54), border_radius=13)
+        pygame.draw.rect(hi, (lum_base, lum_base, lum_base, 255), (17, 14, hw - 34, 44), border_radius=10)
+        pygame.draw.rect(hi, (lum_hi, lum_hi, lum_hi, 245), (23, 18, hw - 46, 32), border_radius=7)
+        pygame.draw.rect(hi, (min(255, lum_hi + 34), min(255, lum_hi + 34), min(255, lum_hi + 34), 225), (27, 20, hw - 54, 8), border_radius=4)
+        # Chiseled surface crack & pale micro-edge
+        pygame.draw.lines(hi, (20, 20, 20, 215), False, [(cx - 24, 24), (cx - 6, 36), (cx + 14, 48)], 3)
+        pygame.draw.lines(hi, (min(255, lum_hi + 38), min(255, lum_hi + 38), min(255, lum_hi + 38), 160), False, [(cx - 23, 22), (cx - 5, 34), (cx + 15, 46)], 2)
     elif kind == "brazier":
-        draw_aa_circle(hi, (14, 14, 14, 255), cx, cy + 8, 66)
-        draw_aa_circle(hi, (62, 62, 62, 255), cx, cy + 6, 56)
-        draw_aa_circle(hi, (18, 18, 18, 255), cx, cy + 2, 42)
-        draw_aa_circle(hi, (158, 158, 158, 230), cx, cy, 26)
-        pygame.draw.rect(hi, (112, 112, 112, 240), (cx - 54, cy, 108, 10), border_radius=4)
+        # Forged wrought-iron tripod bowl with riveted band, side lugs, and glowing ash-coals
+        for lx, ly in ((-44, 48), (44, 48), (0, 56)):
+            draw_aa_poly(hi, (14, 14, 14, 255), [(cx + lx - 10, cy + 16), (cx + lx + 10, cy + 16), (cx + lx + (4 if lx < 0 else -4), cy + ly)])
+        draw_aa_circle(hi, (12, 12, 12, 255), cx, cy + 6, 66)
+        draw_aa_circle(hi, (74, 74, 74, 255), cx, cy + 4, 56)
+        draw_aa_ring(hi, (132, 132, 132, 230), cx, cy + 4, 54, 4)
+        draw_aa_circle(hi, (18, 18, 18, 255), cx, cy + 1, 44)
+        # Faceted glowing coal bed
+        for ex, ey, er, el in ((-16, 4, 14, 122), (14, 6, 13, 138), (0, -8, 15, 168), (-6, 12, 11, 148), (6, 0, 12, 218)):
+            draw_aa_circle(hi, (el, el, el, 235), cx + ex, cy + ey, er)
+        draw_aa_circle(hi, (244, 244, 244, 210), cx, cy - 1, 16)
+        # Riveted iron cross-strap & ring handles
+        pygame.draw.rect(hi, (24, 24, 24, 245), (cx - 60, cy + 4, 120, 14), border_radius=5)
+        pygame.draw.line(hi, (156, 156, 156, 235), (cx - 56, cy + 6), (cx + 56, cy + 6), 2)
+        for rx in (-46, -24, 0, 24, 46):
+            draw_aa_circle(hi, (188, 188, 188, 240), cx + rx, cy + 11, 3)
     elif kind == "urn":
-        # Classical amphora vase with handles, pedestal foot, ornamental band, and specular rim
-        # Left & right ceramic handles
+        # Classical amphora vase with handles, pedestal foot, fluted ribbing, ornamental band, and specular rim
         draw_aa_ring(hi, (12, 12, 12, 255), cx - 36, cy - 8, 22, 10)
         draw_aa_ring(hi, (max(48, lum_base + 12), max(48, lum_base + 12), max(48, lum_base + 12), 255), cx - 36, cy - 8, 18, 5)
         draw_aa_ring(hi, (12, 12, 12, 255), cx + 36, cy - 8, 22, 10)
         draw_aa_ring(hi, (max(48, lum_base + 12), max(48, lum_base + 12), max(48, lum_base + 12), 255), cx + 36, cy - 8, 18, 5)
-        # Pedestal foot
         draw_aa_ellipse(hi, (12, 12, 12, 255), cx, cy + 62, 30, 12)
         draw_aa_ellipse(hi, (max(44, lum_base), max(44, lum_base), max(44, lum_base), 255), cx, cy + 60, 24, 8)
-        # Outer amphora silhouette & tapered vessel body
         draw_aa_ellipse(hi, (12, 12, 12, 255), cx, cy + 12, 46, 52)
         body_lum = min(230, lum_base + 22)
         draw_aa_ellipse(hi, (body_lum, body_lum, body_lum, 255), cx, cy + 10, 40, 46)
-        # Subtle lower-right shadow crescent
         dark_lum = max(28, body_lum - 36)
-        draw_aa_ellipse(hi, (dark_lum, dark_lum, dark_lum, 130), cx + 10, cy + 20, 28, 34)
-        # Carved ornamental horizontal band + geometric ticks
+        draw_aa_ellipse(hi, (dark_lum, dark_lum, dark_lum, 140), cx + 10, cy + 20, 28, 34)
+        # Fine vertical ceramic fluting
+        for fx in (-22, -11, 0, 11, 22):
+            pygame.draw.line(hi, (max(20, body_lum - 28), max(20, body_lum - 28), max(20, body_lum - 28), 115), (cx + fx, cy + 22), (cx + int(fx * 0.7), cy + 50), 2)
         band_lum = min(244, lum_hi + 16)
-        pygame.draw.rect(hi, (26, 26, 26, 210), (cx - 38, cy + 4, 76, 14), border_radius=4)
+        pygame.draw.rect(hi, (26, 26, 26, 215), (cx - 38, cy + 4, 76, 14), border_radius=4)
         pygame.draw.line(hi, (band_lum, band_lum, band_lum, 235), (cx - 36, cy + 6), (cx + 36, cy + 6), 2)
         pygame.draw.line(hi, (band_lum, band_lum, band_lum, 235), (cx - 36, cy + 16), (cx + 36, cy + 16), 2)
         for dx in range(-28, 29, 14):
             draw_aa_poly(hi, (band_lum, band_lum, band_lum, 220), [(cx + dx, cy + 7), (cx + dx + 5, cy + 11), (cx + dx, cy + 15), (cx + dx - 5, cy + 11)])
-        # Top-left ceramic gloss highlight + crack detail
         gl_lum = min(252, lum_hi + 42)
         draw_aa_ellipse(hi, (gl_lum, gl_lum, gl_lum, 225), cx - 14, cy - 8, 12, 18)
-        draw_aa_ellipse(hi, (252, 252, 252, 180), cx - 17, cy - 16, 5, 8)
-        pygame.draw.lines(hi, (20, 20, 20, 200), False, [(cx + 14, cy - 14), (cx + 8, cy - 2), (cx + 18, cy + 22), (cx + 12, cy + 34)], 3)
-        # Sculpted neck collar & flanged rim
+        draw_aa_ellipse(hi, (252, 252, 252, 190), cx - 17, cy - 16, 5, 8)
+        pygame.draw.lines(hi, (20, 20, 20, 205), False, [(cx + 14, cy - 14), (cx + 8, cy - 2), (cx + 18, cy + 22), (cx + 12, cy + 34)], 3)
         pygame.draw.rect(hi, (12, 12, 12, 255), (cx - 20, cy - 42, 40, 14), border_radius=4)
         pygame.draw.rect(hi, (body_lum, body_lum, body_lum, 255), (cx - 15, cy - 40, 30, 10), border_radius=3)
         draw_aa_ellipse(hi, (12, 12, 12, 255), cx, cy - 44, 30, 12)
         draw_aa_ellipse(hi, (band_lum, band_lum, band_lum, 255), cx, cy - 45, 25, 9)
         draw_aa_ellipse(hi, (8, 8, 8, 255), cx, cy - 45, 16, 5)
     elif kind == "poop":
-        draw_aa_ellipse(hi, (18, 18, 18, 255), cx, cy + 28, 68, 44)
-        draw_aa_ellipse(hi, (lum_base, lum_base, lum_base, 255), cx, cy + 24, 60, 36)
-        draw_aa_ellipse(hi, (lum_hi, lum_hi, lum_hi, 255), cx, cy - 4, 44, 28)
+        draw_aa_ellipse(hi, (16, 16, 16, 255), cx, cy + 28, 68, 44)
+        draw_aa_ellipse(hi, (max(36, lum_base - 14), max(36, lum_base - 14), max(36, lum_base - 14), 255), cx, cy + 25, 61, 37)
+        draw_aa_ellipse(hi, (lum_base, lum_base, lum_base, 255), cx - 4, cy + 20, 52, 28)
+        draw_aa_ellipse(hi, (16, 16, 16, 180), cx, cy + 2, 48, 28)
+        draw_aa_ellipse(hi, (lum_hi, lum_hi, lum_hi, 255), cx - 2, cy - 4, 44, 26)
         hi_l = min(255, lum_hi + 28)
-        draw_aa_circle(hi, (hi_l, hi_l, hi_l, 255), cx - 8, cy - 28, 24)
+        draw_aa_circle(hi, (hi_l, hi_l, hi_l, 255), cx - 8, cy - 27, 23)
+        draw_aa_ellipse(hi, (min(255, hi_l + 24), min(255, hi_l + 24), min(255, hi_l + 24), 210), cx - 15, cy - 33, 8, 6)
+        # Organic stipple dots
+        for sx, sy, sl in ((-28, 24, 44), (24, 28, 38), (16, -2, 62), (-18, 2, 210)):
+            draw_aa_circle(hi, (sl, sl, sl, 175), cx + sx, cy + sy, 4)
     elif kind == "barrier":
-        # Reinforced iron-banded noir barricade
-        pygame.draw.rect(hi, (14, 14, 14, 255), (14, 20, hw - 28, hh - 34), border_radius=14)
-        plank_l = max(44, lum_base - 8)
-        pygame.draw.rect(hi, (plank_l, plank_l, plank_l, 255), (20, 26, hw - 40, hh - 46), border_radius=10)
-        band_l = min(236, lum_hi + 34)
-        pygame.draw.rect(hi, (26, 26, 26, 240), (20, cy - 16, hw - 40, 32), border_radius=4)
-        pygame.draw.line(hi, (band_l, band_l, band_l, 240), (24, cy - 12), (hw - 24, cy - 12), 4)
-        pygame.draw.line(hi, (band_l, band_l, band_l, 240), (24, cy + 12), (hw - 24, cy + 12), 4)
-        for rx in (cx - 46, cx, cx + 46):
-            draw_aa_circle(hi, (14, 14, 14, 255), rx, cy, 8)
-            draw_aa_circle(hi, (band_l, band_l, band_l, 255), rx, cy, 5)
-        for sx in (cx - 44, cx + 44):
-            draw_aa_poly(hi, (14, 14, 14, 255), [(sx - 12, 28), (sx + 12, 28), (sx, 6)])
-            draw_aa_poly(hi, (band_l, band_l, band_l, 255), [(sx - 7, 26), (sx + 7, 26), (sx, 11)])
+        # Reinforced weathered-timber & iron-banded noir barricade with wood grain & pikes
+        pygame.draw.rect(hi, (12, 12, 12, 255), (12, 18, hw - 24, hh - 30), border_radius=14)
+        plank_l = max(46, lum_base - 6)
+        pygame.draw.rect(hi, (plank_l, plank_l, plank_l, 255), (18, 24, hw - 36, hh - 42), border_radius=10)
+        # Vertical weathered wood plank seams & grain lines
+        for px in range(38, hw - 28, 24):
+            pygame.draw.line(hi, (18, 18, 18, 220), (px, 26), (px, hh - 20), 3)
+            pygame.draw.line(hi, (min(220, plank_l + 24), min(220, plank_l + 24), min(220, plank_l + 24), 140), (px + 4, 28), (px + 4, hh - 22), 2)
+            pygame.draw.line(hi, (max(18, plank_l - 18), max(18, plank_l - 18), max(18, plank_l - 18), 110), (px - 8, 34), (px - 6, hh - 30), 2)
+        band_l = min(240, lum_hi + 34)
+        pygame.draw.rect(hi, (24, 24, 24, 248), (18, cy - 17, hw - 36, 34), border_radius=4)
+        pygame.draw.line(hi, (band_l, band_l, band_l, 240), (22, cy - 13), (hw - 22, cy - 13), 4)
+        pygame.draw.line(hi, (band_l, band_l, band_l, 240), (22, cy + 13), (hw - 22, cy + 13), 4)
+        for rx in (cx - 48, cx - 16, cx + 16, cx + 48):
+            draw_aa_circle(hi, (12, 12, 12, 255), rx, cy, 7)
+            draw_aa_circle(hi, (band_l, band_l, band_l, 255), rx - 1, cy - 1, 4)
+        for sx in (cx - 46, cx, cx + 46):
+            draw_aa_poly(hi, (12, 12, 12, 255), [(sx - 12, 27), (sx + 12, 27), (sx, 5)])
+            draw_aa_poly(hi, (band_l, band_l, band_l, 255), [(sx - 7, 25), (sx + 1, 25), (sx, 10)])
+            draw_aa_poly(hi, (max(70, band_l - 72), max(70, band_l - 72), max(70, band_l - 72), 255), [(sx + 1, 25), (sx + 7, 25), (sx, 10)])
     elif kind == "turret":
-        # Heavy octagonal stone monolith base for firing turret
+        # Heavy carved octagonal basalt turret base with etched targeting rings & corner bolts
         pts = [(cx - 56, cy + 54), (cx - 72, cy), (cx - 50, cy - 56), (cx + 50, cy - 56), (cx + 72, cy), (cx + 56, cy + 54)]
-        draw_aa_poly(hi, (14, 14, 14, 255), pts)
-        pts_in = [(cx + (px - cx) * 0.84, cy + (py - cy) * 0.84) for px, py in pts]
+        draw_aa_poly(hi, (12, 12, 12, 255), pts)
+        pts_in = [(cx + (px - cx) * 0.86, cy + (py - cy) * 0.86) for px, py in pts]
         draw_aa_poly(hi, (max(48, lum_base), max(48, lum_base), max(48, lum_base), 255), pts_in)
-        draw_aa_circle(hi, (18, 18, 18, 255), cx, cy, 42)
-        draw_aa_circle(hi, (min(220, lum_hi + 18), min(220, lum_hi + 18), min(220, lum_hi + 18), 255), cx, cy, 34)
-        draw_aa_circle(hi, (26, 26, 26, 255), cx, cy, 22)
+        pts_top = [(cx + (px - cx) * 0.76, cy + (py - cy) * 0.76 - 2) for px, py in pts]
+        draw_aa_poly(hi, (min(210, lum_base + 22), min(210, lum_base + 22), min(210, lum_base + 22), 180), pts_top)
+        for px, py in pts_in:
+            bx = cx + (px - cx) * 0.78
+            by = cy + (py - cy) * 0.78
+            draw_aa_circle(hi, (20, 20, 20, 255), bx, by, 5)
+            draw_aa_circle(hi, (186, 186, 186, 230), bx - 1, by - 1, 2)
+        draw_aa_circle(hi, (16, 16, 16, 255), cx, cy, 43)
+        draw_aa_circle(hi, (min(226, lum_hi + 22), min(226, lum_hi + 22), min(226, lum_hi + 22), 255), cx, cy, 35)
+        draw_aa_ring(hi, (44, 44, 44, 220), cx, cy, 29, 3)
+        draw_aa_circle(hi, (22, 22, 22, 255), cx, cy, 22)
     else:
+        # Multi-faceted craggy granite boulder with shadow planes, quartz speckles, forked cracks, & rubble chips
         pts = [
             (cx - 68, cy + 40),
             (cx - 76, cy - 16),
@@ -572,17 +636,38 @@ def _draw_obstacle_hi(hi, hw, hh, kind, lum_base, lum_hi):
             (cx + 64, cy + 48),
             (cx - 12, cy + 68),
         ]
-        draw_aa_poly(hi, (14, 14, 14, 255), pts)
-        pts_in = [(cx + (px - cx) * 0.86, cy + (py - cy) * 0.86) for px, py in pts]
+        # Small loose rubble pebbles around base
+        draw_aa_ellipse(hi, (14, 14, 14, 230), cx - 64, cy + 54, 12, 7)
+        draw_aa_ellipse(hi, (max(40, lum_base - 12), max(40, lum_base - 12), max(40, lum_base - 12), 235), cx - 65, cy + 53, 8, 4)
+        draw_aa_ellipse(hi, (14, 14, 14, 230), cx + 62, cy + 56, 10, 6)
+        draw_aa_ellipse(hi, (max(40, lum_base - 18), max(40, lum_base - 18), max(40, lum_base - 18), 235), cx + 61, cy + 55, 6, 4)
+        draw_aa_poly(hi, (12, 12, 12, 255), pts)
+        pts_in = [(cx + (px - cx) * 0.87, cy + (py - cy) * 0.87) for px, py in pts]
         draw_aa_poly(hi, (lum_base, lum_base, lum_base, 255), pts_in)
-        facet = [(cx - 52, cy - 12), (cx - 24, cy - 52), (cx + 32, cy - 48), (cx + 4, cy - 8)]
+        # Deep lower-right shadow plane
+        sh_l = max(22, lum_base - 34)
+        shade_poly = [(cx + 4, cy - 6), (cx + 64, cy - 10), (cx + 54, cy + 40), (cx - 10, cy + 58), (cx - 36, cy + 32)]
+        draw_aa_poly(hi, (sh_l, sh_l, sh_l, 225), shade_poly)
+        # Mid-left chiseled bevel plane
+        mid_l = max(36, lum_base - 14)
+        draw_aa_poly(hi, (mid_l, mid_l, mid_l, 210), [(cx - 64, cy - 12), (cx - 58, cy + 32), (cx - 14, cy + 54), (cx - 4, cy + 6)])
+        # Top-left bright granite crown facet
+        facet = [(cx - 56, cy - 12), (cx - 28, cy - 54), (cx + 34, cy - 50), (cx + 48, cy - 18), (cx + 4, cy - 6)]
         draw_aa_poly(hi, (lum_hi, lum_hi, lum_hi, 255), facet)
-        rim_l = min(255, lum_hi + 26)
-        pygame.draw.line(hi, (rim_l, rim_l, rim_l, 210), (cx - 42, cy - 22), (cx + 24, cy - 46), 4)
-        pygame.draw.line(hi, (24, 24, 24, 190), (cx + 8, cy - 10), (cx + 38, cy + 24), 4)
+        rim_l = min(255, lum_hi + 32)
+        pygame.draw.lines(hi, (rim_l, rim_l, rim_l, 225), False, [(cx - 48, cy - 16), (cx - 24, cy - 48), (cx + 28, cy - 46)], 4)
+        # Forked geological fracture lines with subtle specular edge
+        pygame.draw.lines(hi, (20, 20, 20, 220), False, [(cx - 4, cy - 14), (cx + 12, cy + 4), (cx + 38, cy + 24)], 4)
+        pygame.draw.line(hi, (20, 20, 20, 200), (cx + 12, cy + 4), (cx - 8, cy + 28), 3)
+        pygame.draw.lines(hi, (rim_l, rim_l, rim_l, 145), False, [(cx - 2, cy - 16), (cx + 14, cy + 2), (cx + 39, cy + 21)], 2)
+        # Mineral quartz speckles
+        for qx, qy, qr, ql in ((-30, -28, 3, rim_l), (10, -34, 2, rim_l), (-38, 16, 3, max(20, sh_l - 8)), (26, 34, 3, min(220, lum_base + 18)), (-14, 40, 2, rim_l)):
+            draw_aa_circle(hi, (ql, ql, ql, 185), cx + qx, cy + qy, qr)
         if kind == "tinted_rock":
-            pygame.draw.line(hi, (244, 244, 244, 245), (cx - 20, cy - 20), (cx + 20, cy + 20), 8)
-            pygame.draw.line(hi, (244, 244, 244, 245), (cx + 20, cy - 20), (cx - 20, cy + 20), 8)
+            pygame.draw.line(hi, (18, 18, 18, 240), (cx - 21, cy - 19), (cx + 21, cy + 23), 11)
+            pygame.draw.line(hi, (18, 18, 18, 240), (cx + 21, cy - 19), (cx - 21, cy + 23), 11)
+            pygame.draw.line(hi, (248, 248, 248, 252), (cx - 20, cy - 20), (cx + 20, cy + 20), 7)
+            pygame.draw.line(hi, (248, 248, 248, 252), (cx + 20, cy - 20), (cx - 20, cy + 20), 7)
 
 
 def _get_obstacle_sprite(kind, lum_base, lum_hi, size=48):
@@ -1341,7 +1426,7 @@ class Machine:
         self.uses = 0
         self.cooldown = 0.0
         self.age = random.uniform(0.0, 6.28)
-        self.track_idx = int(track_idx) % 4 if track_idx is not None else random.randint(0, 3)
+        self.track_idx = int(track_idx) % 8 if track_idx is not None else random.randint(0, 7)
         self.playing = bool(playing) if playing is not None else (kind == "computer_terminal")
 
     def update(self, dt=1.0):
@@ -1355,7 +1440,7 @@ class Machine:
         if not self.playing:
             self.playing = True
             self.track_idx = 0
-        elif self.track_idx < 3:
+        elif self.track_idx < 7:
             self.track_idx += 1
         else:
             self.playing = False
@@ -1987,7 +2072,7 @@ class Room:
             m1, m2 = self.rng.sample(["slot_machine", "blood_donation", "fortune_teller", "crane_game", "confessional", "donation_box"], 2)
             self.machines.append(Machine(cx - 140, cy - 40, m1))
             self.machines.append(Machine(cx + 140, cy - 40, m2))
-            self.machines.append(Machine(cx, cy - 115, "computer_terminal", track_idx=self.rng.randint(0, 3), playing=True))
+            self.machines.append(Machine(cx, cy - 115, "computer_terminal", track_idx=self.rng.randint(0, 7), playing=True))
             self.beggars.append(Beggar(cx, cy + 75, self.rng.choice(BEGGAR_TYPES)))
 
         elif self.room_type == "sacrifice":
@@ -1999,7 +2084,7 @@ class Room:
             self.pedestals.append(ItemPedestal(cx - 110, cy, get_random_item(item_type="active")))
             self.pedestals.append(ItemPedestal(cx + 110, cy, get_random_item(item_type="active")))
             self.monoliths.append(LoreMonolith(cx, cy - 135))
-            self.machines.append(Machine(cx - 210, cy + 105, "computer_terminal", track_idx=self.rng.randint(0, 3), playing=True))
+            self.machines.append(Machine(cx - 210, cy + 105, "computer_terminal", track_idx=self.rng.randint(0, 7), playing=True))
             self.obstacles.append(Obstacle(cx - 240, cy - 115, "pillar"))
             self.obstacles.append(Obstacle(cx + 240, cy - 115, "pillar"))
 
@@ -2022,8 +2107,8 @@ class Room:
         top_face = pygame.Rect(outer_rect.x, outer_rect.y, outer_rect.w, arena.y - outer_rect.y)
         pygame.draw.rect(surf, wall_top, top_face, border_top_left_radius=12, border_top_right_radius=12)
 
-        mortar = (max(6, wall_top[0] - 20), max(6, wall_top[1] - 20), max(6, wall_top[2] - 20))
-        hi_brick = (min(228, wall_top[0] + 18), min(228, wall_top[1] + 18), min(228, wall_top[2] + 18))
+        mortar = (max(6, wall_top[0] - 24), max(6, wall_top[1] - 24), max(6, wall_top[2] - 24))
+        hi_brick = (min(234, wall_top[0] + 22), min(234, wall_top[1] + 22), min(234, wall_top[2] + 22))
         row_h = 18
         for row_i, by in enumerate(range(outer_rect.y + 4, arena.y - 4, row_h)):
             offset = 28 if row_i % 2 == 1 else 0
@@ -2031,26 +2116,49 @@ class Room:
             for bx in range(outer_rect.x + 12 + offset, outer_rect.right - 16, 62):
                 bw = min(56, outer_rect.right - 12 - bx)
                 if bw > 14:
-                    shade = wall_top[0] + self.rng.randint(-5, 7)
-                    pygame.draw.rect(surf, (shade, shade, shade), (bx + 1, by + 1, bw - 2, min(row_h - 2, arena.y - by - 2)), border_radius=2)
+                    bh = min(row_h - 2, arena.y - by - 2)
+                    shade = int(clamp(wall_top[0] + self.rng.randint(-7, 9), 12, 220))
+                    pygame.draw.rect(surf, (shade, shade, shade), (bx + 1, by + 1, bw - 2, bh), border_radius=2)
                     pygame.draw.line(surf, hi_brick, (bx + 2, by + 1), (bx + bw - 3, by + 1), 1)
+                    pygame.draw.line(surf, mortar, (bx + 2, by + bh), (bx + bw - 2, by + bh), 1)
                     pygame.draw.line(surf, mortar, (bx, by), (bx, min(by + row_h, arena.y)), 1)
+                    # Chisel weathering mark & micro stone crack on select wall blocks
+                    if self.rng.random() < 0.30 and bh >= 8:
+                        wx = bx + self.rng.randint(8, max(9, bw - 10))
+                        pygame.draw.line(surf, mortar, (wx, by + 2), (wx + self.rng.randint(-4, 4), by + bh - 1), 1)
+                    if self.rng.random() < 0.22 and bw >= 28:
+                        px = bx + self.rng.randint(6, bw - 6)
+                        py = by + self.rng.randint(4, max(4, bh - 3))
+                        pygame.draw.rect(surf, (max(8, shade - 14), max(8, shade - 14), max(8, shade - 14)), (px, py, 2, 2))
+
+        # Molded stone cornice ledge separating upper wall from chamber floor
+        pygame.draw.line(surf, hi_brick, (arena.x, arena.y - 3), (arena.right, arena.y - 3), 1)
+        pygame.draw.line(surf, mortar, (arena.x, arena.y - 1), (arena.right, arena.y - 1), 2)
 
         for sx in (arena.x - 36, arena.right):
             for by in range(arena.y, arena.bottom - 8, 28):
-                shade = wall[0] + self.rng.randint(5, 15)
+                shade = int(clamp(wall[0] + self.rng.randint(4, 16), 10, 210))
                 pygame.draw.rect(surf, (shade, shade, shade), (sx + 2, by + 1, 32, 26), border_radius=2)
                 pygame.draw.line(surf, hi_brick, (sx + 3, by + 2), (sx + 32, by + 2), 1)
+                pygame.draw.line(surf, mortar, (sx + 3, by + 25), (sx + 32, by + 25), 1)
+                if self.rng.random() < 0.28:
+                    pygame.draw.line(surf, mortar, (sx + 8, by + 12), (sx + 22, by + 16), 1)
 
         for bx in range(arena.x, arena.right - 12, 54):
-            shade = wall[0] + self.rng.randint(6, 16)
+            shade = int(clamp(wall[0] + self.rng.randint(5, 17), 10, 210))
             pygame.draw.rect(surf, (shade, shade, shade), (bx + 1, arena.bottom + 2, 50, 32), border_radius=2)
             pygame.draw.line(surf, hi_brick, (bx + 2, arena.bottom + 3), (bx + 48, arena.bottom + 3), 1)
+            pygame.draw.line(surf, mortar, (bx + 2, arena.bottom + 32), (bx + 48, arena.bottom + 32), 1)
+
+        # Wrought-iron wall rivets & decorative brackets
+        for rx in range(arena.x + 96, arena.right - 72, 168):
+            draw_aa_circle(surf, mortar, rx, outer_rect.y + 22, 4)
+            draw_aa_circle(surf, hi_brick, rx - 1, outer_rect.y + 21, 2)
 
         if self.floor_level >= 3:
             for cx_link in range(arena.x + 120, arena.right - 80, 210):
                 for cy_link in range(outer_rect.y + 8, arena.y - 2, 7):
-                    pygame.draw.circle(surf, (58, 58, 58), (cx_link, cy_link), 3, 1)
+                    pygame.draw.circle(surf, (66, 66, 66), (cx_link, cy_link), 3, 1)
 
         if self.room_type == "shop":
             for bx in range(arena.x + 80, arena.right - 80, 120):
@@ -2061,77 +2169,162 @@ class Room:
         pygame.draw.rect(surf, trim, outer_rect, 2, border_radius=12)
 
     def _draw_floor_masonry(self, surf, arena, fa, fb):
-        pygame.draw.rect(surf, fb, arena)
+        mortar_col = (max(6, fb[0] - 18), max(6, fb[1] - 18), max(6, fb[2] - 18))
+        pygame.draw.rect(surf, mortar_col, arena)
         style = self.theme.get("tile_style", "ashlar")
         base_lum = (fa[0] + fb[0]) // 2
-        row_h = 46 if style in ("ashlar", "catacomb") else 40
+        row_h = 46 if style in ("ashlar", "catacomb") else (34 if style == "cobbled" else 42)
         y = arena.y
         row_idx = 0
         while y < arena.bottom:
             th = min(row_h, arena.bottom - y)
-            x = arena.x - ((row_idx % 2) * 34 if style != "catacomb" else (row_idx % 3) * 24)
+            x = arena.x - ((row_idx % 2) * 34 if style != "catacomb" else (row_idx % 3) * 26)
             while x < arena.right:
-                span = self.rng.choice([64, 78, 92]) if style in ("ashlar", "obsidian") else self.rng.choice([52, 66, 80])
+                if style == "cobbled":
+                    span = self.rng.choice([40, 48, 56])
+                elif style == "obsidian":
+                    span = self.rng.choice([58, 72, 86])
+                elif style == "catacomb":
+                    span = self.rng.choice([68, 82])
+                else:
+                    span = self.rng.choice([64, 78, 92])
                 sx = max(arena.x, x)
                 ex = min(arena.right, x + span)
                 tw = ex - sx
-                if tw > 6:
+                if tw > 8:
                     dx_n = abs((sx + tw * 0.5) - arena.centerx) / max(1.0, arena.w * 0.5)
                     dy_n = abs((y + th * 0.5) - arena.centery) / max(1.0, arena.h * 0.5)
                     rad_n = min(1.0, math.hypot(dx_n, dy_n) * 0.78)
-                    center_lift = int(round(8.0 * (1.0 - rad_n * rad_n)))
-                    jitter = self.rng.randint(-6, 7)
-                    lum = int(clamp(base_lum + jitter + center_lift, 14, 224))
-                    pygame.draw.rect(surf, (lum, lum, lum), (sx + 1, y + 1, tw - 2, th - 2), border_radius=4)
-                    hi = min(238, lum + 11)
-                    lo = max(6, lum - 13)
+                    center_lift = int(round(10.0 * (1.0 - rad_n * rad_n)))
+                    jitter = self.rng.randint(-7, 8)
+                    lum = int(clamp(base_lum + jitter + center_lift, 16, 224))
+                    rad_corner = 9 if style == "cobbled" else (2 if style == "obsidian" else 4)
+                    # Main stone slab + recessed inner bevel relief
+                    pygame.draw.rect(surf, (lum, lum, lum), (sx + 1, y + 1, tw - 2, th - 2), border_radius=rad_corner)
+                    hi = min(238, lum + 13)
+                    lo = max(6, lum - 15)
+                    mid_hi = min(232, lum + 6)
+                    if style == "catacomb" and tw > 26 and th > 20:
+                        pygame.draw.rect(surf, (max(8, lum - 6), max(8, lum - 6), max(8, lum - 6)), (sx + 6, y + 6, tw - 12, th - 12), 1, border_radius=2)
+                    elif style == "obsidian" and tw > 22 and th > 18:
+                        # Sharp glassy basalt facet highlight
+                        pygame.draw.line(surf, (hi, hi, hi), (sx + 4, y + th - 6), (sx + tw - 8, y + 4), 1)
+                    elif style == "abyss" and tw > 30 and th > 22 and self.rng.random() < 0.22:
+                        # Subtle etched ancient temple notch
+                        mx_t, my_t = sx + tw // 2, y + th // 2
+                        pygame.draw.line(surf, (lo, lo, lo), (mx_t - 6, my_t), (mx_t + 6, my_t), 1)
+                        pygame.draw.line(surf, (mid_hi, mid_hi, mid_hi), (mx_t, my_t - 5), (mx_t, my_t + 5), 1)
                     pygame.draw.line(surf, (hi, hi, hi), (sx + 3, y + 2), (sx + tw - 4, y + 2), 1)
+                    pygame.draw.line(surf, (mid_hi, mid_hi, mid_hi), (sx + 2, y + 3), (sx + 2, y + th - 4), 1)
                     pygame.draw.line(surf, (lo, lo, lo), (sx + 3, y + th - 2), (sx + tw - 4, y + th - 2), 1)
-                    pygame.draw.line(surf, (lo, lo, lo), (sx + 1, y + 2), (sx + 1, y + th - 2), 1)
+                    pygame.draw.line(surf, (lo, lo, lo), (sx + tw - 2, y + 3), (sx + tw - 2, y + th - 3), 1)
+
+                    # Subtle stone mineral flecks & pitting
+                    if tw > 18 and th > 14:
+                        for _ in range(2):
+                            fx = sx + self.rng.randint(4, tw - 5)
+                            fy = y + self.rng.randint(4, th - 5)
+                            fl = hi if self.rng.random() < 0.42 else lo
+                            pygame.draw.rect(surf, (fl, fl, fl), (fx, fy, 2, 1))
 
                     roll = self.rng.random()
-                    if roll < 0.28:
-                        cx1 = sx + self.rng.randint(8, max(9, tw - 12))
-                        cy1 = y + self.rng.randint(8, max(9, th - 10))
-                        cx2 = clamp(cx1 + self.rng.randint(-14, 14), sx + 3, sx + tw - 4)
-                        cy2 = clamp(cy1 + self.rng.randint(-9, 9), y + 3, y + th - 4)
+                    if roll < 0.30 and tw > 16 and th > 14:
+                        cx1 = sx + self.rng.randint(6, max(7, tw - 10))
+                        cy1 = y + self.rng.randint(6, max(7, th - 9))
+                        cx2 = int(clamp(cx1 + self.rng.randint(-15, 15), sx + 3, sx + tw - 4))
+                        cy2 = int(clamp(cy1 + self.rng.randint(-10, 10), y + 3, y + th - 4))
                         pygame.draw.line(surf, (lo, lo, lo), (cx1, cy1), (cx2, cy2), 1)
-                        if self.rng.random() < 0.45:
-                            pygame.draw.line(surf, (lo, lo, lo), (cx2, cy2), (cx2 + self.rng.randint(-7, 7), cy2 + self.rng.randint(-5, 5)), 1)
-                    elif roll < 0.36 and tw > 28:
-                        pygame.draw.circle(surf, (lo + 3, lo + 3, lo + 3), (sx + tw // 2, y + th // 2), 4, 1)
+                        pygame.draw.line(surf, (mid_hi, mid_hi, mid_hi), (cx1, max(y + 2, cy1 - 1)), (cx2, max(y + 2, cy2 - 1)), 1)
+                        if self.rng.random() < 0.48:
+                            cx3 = int(clamp(cx2 + self.rng.randint(-8, 8), sx + 3, sx + tw - 4))
+                            cy3 = int(clamp(cy2 + self.rng.randint(-6, 6), y + 3, y + th - 4))
+                            pygame.draw.line(surf, (lo, lo, lo), (cx2, cy2), (cx3, cy3), 1)
+                    elif roll < 0.40 and tw > 24 and th > 16:
+                        # Tiny weathered pebble / mortar chip
+                        px = sx + self.rng.randint(6, tw - 8)
+                        py = y + self.rng.randint(6, th - 8)
+                        pygame.draw.circle(surf, (lo, lo, lo), (px, py), 2)
+                        pygame.draw.rect(surf, (hi, hi, hi), (px - 1, py - 1, 1, 1))
                 x += span
             y += row_h
             row_idx += 1
 
-        if self.room_type == "shop":
-            rug = pygame.Rect(arena.centerx - 246, arena.centery - 134, 492, 268)
-            pygame.draw.rect(surf, (36, 36, 36), rug, border_radius=12)
-            pygame.draw.rect(surf, (108, 108, 108), rug.inflate(-14, -14), 2, border_radius=9)
-            pygame.draw.rect(surf, (68, 68, 68), rug.inflate(-30, -30), 1, border_radius=6)
-            for ty in range(rug.top + 12, rug.bottom - 10, 18):
-                pygame.draw.line(surf, (132, 132, 132), (rug.left - 8, ty), (rug.left, ty), 2)
-                pygame.draw.line(surf, (132, 132, 132), (rug.right, ty), (rug.right + 8, ty), 2)
-            draw_aa_ring(surf, (124, 124, 124), arena.centerx, arena.centery, 46, 1)
-            counter = pygame.Rect(arena.centerx - 165, arena.centery - 92, 330, 18)
-            pygame.draw.rect(surf, (22, 22, 22), counter.inflate(4, 4), border_radius=5)
-            pygame.draw.rect(surf, (92, 92, 92), counter, border_radius=4)
-            pygame.draw.line(surf, (164, 164, 164), (counter.left + 4, counter.top + 2), (counter.right - 4, counter.top + 2), 1)
-        elif self.room_type == "library":
-            rug = pygame.Rect(arena.centerx - 220, arena.centery - 120, 440, 240)
-            pygame.draw.rect(surf, (38, 38, 38), rug, border_radius=12)
-            pygame.draw.rect(surf, (88, 88, 88), rug.inflate(-16, -16), 2, border_radius=9)
-            pygame.draw.rect(surf, (58, 58, 58), rug.inflate(-32, -32), 1, border_radius=6)
-        elif self.room_type in ("boss", "sacrifice", "curse", "devil") or self.game_mode == "endless_abyss":
-            draw_aa_ring(surf, (76, 76, 76), arena.centerx, arena.centery, 134, 2)
-            draw_aa_ring(surf, (54, 54, 54), arena.centerx, arena.centery, 92, 1)
+        # Subtle baked micro-grain mineral texture across the floor (cached once per floor/room type!)
+        try:
+            grain_seed = self.floor_level * 131 + (sum(ord(ch) for ch in str(self.room_type)) & 0xFF)
+            grain = get_stone_grain_overlay(arena.w, arena.h, seed=grain_seed, contrast=17)
+            surf.blit(grain, arena.topleft)
+        except Exception:
+            pass
+
+        if self.room_type == "start":
+            # Carved monochrome compass rose medallion in the center of the starting chamber
+            draw_aa_ring(surf, (min(210, base_lum + 26), min(210, base_lum + 26), min(210, base_lum + 26)), arena.centerx, arena.centery, 78, 2)
+            draw_aa_ring(surf, (max(14, base_lum - 14), max(14, base_lum - 14), max(14, base_lum - 14)), arena.centerx, arena.centery, 64, 1)
             for k in range(8):
                 a = k * (math.pi / 4.0)
-                x1 = arena.centerx + math.cos(a) * 92
-                y1 = arena.centery + math.sin(a) * 92
-                x2 = arena.centerx + math.cos(a) * 134
-                y2 = arena.centery + math.sin(a) * 134
-                pygame.draw.line(surf, (62, 62, 62), (int(x1), int(y1)), (int(x2), int(y2)), 1)
+                r_in = 22 if k % 2 == 0 else 36
+                r_out = 76 if k % 2 == 0 else 60
+                col_l = min(220, base_lum + (28 if k % 2 == 0 else 16))
+                pygame.draw.line(
+                    surf,
+                    (col_l, col_l, col_l),
+                    (int(arena.centerx + math.cos(a) * r_in), int(arena.centery + math.sin(a) * r_in)),
+                    (int(arena.centerx + math.cos(a) * r_out), int(arena.centery + math.sin(a) * r_out)),
+                    2 if k % 2 == 0 else 1,
+                )
+        elif self.room_type == "treasure":
+            # Sunburst inlaid stone medallion highlighting the relic pedestal
+            draw_aa_ring(surf, (min(228, base_lum + 38), min(228, base_lum + 38), min(228, base_lum + 38)), arena.centerx, arena.centery, 96, 2)
+            draw_aa_ring(surf, (min(212, base_lum + 22), min(212, base_lum + 22), min(212, base_lum + 22)), arena.centerx, arena.centery, 58, 1)
+            for k in range(12):
+                a = k * (math.pi / 6.0)
+                pygame.draw.line(
+                    surf,
+                    (min(220, base_lum + 26), min(220, base_lum + 26), min(220, base_lum + 26)),
+                    (int(arena.centerx + math.cos(a) * 58), int(arena.centery + math.sin(a) * 58)),
+                    (int(arena.centerx + math.cos(a) * 94), int(arena.centery + math.sin(a) * 94)),
+                    1,
+                )
+        elif self.room_type == "shop":
+            rug = pygame.Rect(arena.centerx - 246, arena.centery - 134, 492, 268)
+            pygame.draw.rect(surf, (38, 38, 38), rug, border_radius=12)
+            # Woven diamond damask rug pattern
+            for rx in range(rug.left + 44, rug.right - 36, 48):
+                for ry in range(rug.top + 38, rug.bottom - 30, 44):
+                    pygame.draw.polygon(surf, (52, 52, 52), [(rx, ry - 11), (rx + 12, ry), (rx, ry + 11), (rx - 12, ry)], 1)
+            pygame.draw.rect(surf, (114, 114, 114), rug.inflate(-14, -14), 2, border_radius=9)
+            pygame.draw.rect(surf, (74, 74, 74), rug.inflate(-30, -30), 1, border_radius=6)
+            for ty in range(rug.top + 12, rug.bottom - 10, 14):
+                pygame.draw.line(surf, (138, 138, 138), (rug.left - 9, ty), (rug.left, ty), 2)
+                pygame.draw.line(surf, (138, 138, 138), (rug.right, ty), (rug.right + 9, ty), 2)
+            draw_aa_ring(surf, (128, 128, 128), arena.centerx, arena.centery, 48, 1)
+            counter = pygame.Rect(arena.centerx - 165, arena.centery - 92, 330, 18)
+            pygame.draw.rect(surf, (20, 20, 20), counter.inflate(4, 4), border_radius=5)
+            pygame.draw.rect(surf, (96, 96, 96), counter, border_radius=4)
+            for gx in range(counter.left + 16, counter.right - 12, 34):
+                pygame.draw.line(surf, (74, 74, 74), (gx, counter.top + 3), (gx, counter.bottom - 3), 1)
+            pygame.draw.line(surf, (172, 172, 172), (counter.left + 4, counter.top + 2), (counter.right - 4, counter.top + 2), 1)
+        elif self.room_type == "library":
+            rug = pygame.Rect(arena.centerx - 220, arena.centery - 120, 440, 240)
+            pygame.draw.rect(surf, (40, 40, 40), rug, border_radius=12)
+            for rx in range(rug.left + 44, rug.right - 36, 54):
+                pygame.draw.line(surf, (54, 54, 54), (rx, rug.top + 34), (rx, rug.bottom - 34), 1)
+            pygame.draw.rect(surf, (96, 96, 96), rug.inflate(-16, -16), 2, border_radius=9)
+            pygame.draw.rect(surf, (64, 64, 64), rug.inflate(-32, -32), 1, border_radius=6)
+            draw_aa_ring(surf, (108, 108, 108), arena.centerx, arena.centery, 44, 1)
+        elif self.room_type in ("boss", "sacrifice", "curse", "devil") or self.game_mode == "endless_abyss":
+            draw_aa_ring(surf, (84, 84, 84), arena.centerx, arena.centery, 140, 2)
+            draw_aa_ring(surf, (62, 62, 62), arena.centerx, arena.centery, 128, 1)
+            draw_aa_ring(surf, (66, 66, 66), arena.centerx, arena.centery, 88, 1)
+            for k in range(16):
+                a = k * (math.pi / 8.0)
+                r0 = 88 if k % 2 == 0 else 110
+                x1 = arena.centerx + math.cos(a) * r0
+                y1 = arena.centery + math.sin(a) * r0
+                x2 = arena.centerx + math.cos(a) * 138
+                y2 = arena.centery + math.sin(a) * 138
+                pygame.draw.line(surf, (76, 76, 76) if k % 2 == 0 else (56, 56, 56), (int(x1), int(y1)), (int(x2), int(y2)), 1)
 
     def _bake_background(self):
         surf = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))

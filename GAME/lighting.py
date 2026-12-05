@@ -77,7 +77,7 @@ def _radial_light_surf(radius, peak_lum=235):
         raw_surf = pygame.image.frombytes(bytes(buf), (gs, gs), "RGBA")
     else:
         raw_surf = pygame.image.fromstring(bytes(buf), (gs, gs), "RGBA")
-    scaled = pygame.transform.smoothscale(raw_surf, (ir * 2, ir * 2))
+    scaled = (pygame.transform.scale if is_android() else pygame.transform.smoothscale)(raw_surf, (ir * 2, ir * 2))
     out = _make_opaque((ir * 2, ir * 2))
     out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
@@ -120,7 +120,7 @@ def _bloom_light_surf(radius, peak_lum=26):
         raw_surf = pygame.image.frombytes(bytes(buf), (gs, gs), "RGBA")
     else:
         raw_surf = pygame.image.fromstring(bytes(buf), (gs, gs), "RGBA")
-    scaled = pygame.transform.smoothscale(raw_surf, (ir * 2, ir * 2))
+    scaled = (pygame.transform.scale if is_android() else pygame.transform.smoothscale)(raw_surf, (ir * 2, ir * 2))
     out = _make_opaque((ir * 2, ir * 2))
     out.fill((0, 0, 0))
     out.blit(scaled, (0, 0))
@@ -190,9 +190,11 @@ class LightingSystem:
         return (not _settings.is_android()) and (_settings.GAME_SETTINGS.get("effects_quality", "high") == "ultra")
 
     def _desired_shadow_size(self, cfg=None):
+        if _settings.is_android():
+            return max(160, self.width // 6), max(90, self.height // 6)
         if self._is_ultra_pc():
             return max(320, self.width // 2), max(180, self.height // 2)
-        return max(160, self.width // 4), max(90, self.height // 4)
+        return max(214, self.width // 4), max(120, self.height // 4)
 
     def _sync_quality_buffers(self):
         sig = (
@@ -525,6 +527,30 @@ class LightingSystem:
             pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 15.0 * psx, 10.0 * psy, steps=10)
             casters.append((ocx, ocy, pts, 1.05, 0.76))
 
+        for mac in getattr(room, "machines", ()):
+            if not getattr(mac, "alive", True):
+                continue
+            ocx = float(mac.x)
+            ocy = float(mac.y) + 8.0
+            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 19.0 * psx, 12.0 * psy, steps=10)
+            casters.append((ocx, ocy, pts, 1.22, 0.82))
+
+        for sk in getattr(room, "shopkeepers", ()):
+            if not getattr(sk, "alive", True):
+                continue
+            ocx = float(sk.x)
+            ocy = float(sk.y) + 8.0
+            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 14.0 * psx, 10.0 * psy, steps=8)
+            casters.append((ocx, ocy, pts, 1.02, 0.74))
+
+        for bg in getattr(room, "beggars", ()):
+            if not getattr(bg, "alive", True):
+                continue
+            ocx = float(bg.x)
+            ocy = float(bg.y) + 7.0
+            pts = self._ellipse_silhouette(ocx * psx, ocy * psy, 12.0 * psx, 8.0 * psy, steps=8)
+            casters.append((ocx, ocy, pts, 0.92, 0.70))
+
         return casters
 
     def _cast_obstacle_shadows(self, lx, ly, obstacles, shadow_reach=340.0, intensity=1.0, entity_casters=None):
@@ -614,19 +640,22 @@ class LightingSystem:
         if not pen_batch:
             return
 
+        fast_mobile = _settings.is_android() or (_settings.GAME_SETTINGS.get("effects_quality", "high") == "medium")
         min_dark = 96 if inten >= 0.7 else 156
         self.shadow_buf.fill((255, 255, 255))
-        for alpha, poly in tail_batch:
-            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
-            pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
+        if not fast_mobile:
+            for alpha, poly in tail_batch:
+                dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
+                pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in pen_batch:
-            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
+            dark = int(clamp(255 - int(alpha * 0.92), min_dark, 255))
             pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
-        for alpha, poly in mid_batch:
-            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
-            pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
+        if not fast_mobile:
+            for alpha, poly in mid_batch:
+                dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
+                pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
         for alpha, poly in umb_batch:
-            dark = int(clamp(255 - int(alpha * 0.88), min_dark, 255))
+            dark = int(clamp(255 - int(alpha * 0.94), min_dark, 255))
             pygame.draw.polygon(self.shadow_buf, (dark, dark, dark), poly)
 
         mult_flag = _blend_mult_flag()
@@ -692,25 +721,28 @@ class LightingSystem:
                 room,
                 psx,
                 psy,
-                include_entities=(not preview_mode) and (not _settings.is_android()),
+                include_entities=(not preview_mode),
             )
             self._cast_obstacle_shadows(
                 focus_x,
                 focus_y,
                 room.obstacles,
-                shadow_reach=355.0 * fuel,
-                intensity=1.02,
+                shadow_reach=370.0 * fuel,
+                intensity=1.06,
                 entity_casters=ent_casters,
             )
-            if not preview_mode and not _settings.is_android():
+            if not preview_mode:
                 sec_lights = []
                 for obs in room.obstacles:
                     if obs.alive and obs.kind == "brazier":
-                        sec_lights.append((obs.rect.centerx, obs.rect.centery, 200.0, 0.44))
+                        sec_lights.append((obs.rect.centerx, obs.rect.centery, 215.0, 0.44))
                 for tx, ty in getattr(room, "torch_positions", ()):
-                    sec_lights.append((tx, ty, 175.0, 0.32))
+                    sec_lights.append((tx, ty, 185.0, 0.34))
                 sec_lights.sort(key=lambda s: (s[0] - focus_x) ** 2 + (s[1] - focus_y) ** 2)
-                max_sec = 2 if self._is_ultra_pc() else 1
+                if _settings.is_android():
+                    max_sec = 1 if _settings.GAME_SETTINGS.get("effects_quality", "medium") in ("high", "ultra") else 0
+                else:
+                    max_sec = 3 if self._is_ultra_pc() else 2
                 for slx, sly, s_reach, s_int in sec_lights[:max_sec]:
                     self._cast_obstacle_shadows(
                         slx,

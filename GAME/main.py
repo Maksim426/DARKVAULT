@@ -890,6 +890,9 @@ class Game:
         self.darkness_tick = 0.0
         self.placenta_tick = 0.0
         self.timescale = 1.0
+        self.resonance = 0.0
+        self.resonance_hold = 0.0
+        self.resonance_flash = 0.0
         self.floor_took_damage = False
         self.room_took_damage = False
         self._known_unlocked_heroes = None
@@ -1541,6 +1544,9 @@ class Game:
         self.darkness_tick = 0.0
         self.placenta_tick = 0.0
         self.timescale = 1.0
+        self.resonance = 0.0
+        self.resonance_hold = 0.0
+        self.resonance_flash = 0.0
         self.floor_took_damage = False
         self.room_took_damage = False
         self.run_recorded = False
@@ -2375,6 +2381,76 @@ class Game:
         else:
             stop_computer_audio()
 
+    def _add_resonance(self, amount, player=None):
+        mult = float(getattr(player, "resonance_gain_mult", 1.0)) if player is not None else 1.0
+        self.resonance = clamp(float(getattr(self, "resonance", 0.0)) + float(amount) * mult, 0.0, 100.0)
+        self.resonance_hold = 220.0
+
+    def get_resonance_tier(self):
+        r = float(getattr(self, "resonance", 0.0))
+        if r >= 100.0:
+            return 3
+        if r >= 66.0:
+            return 2
+        if r >= 33.0:
+            return 1
+        return 0
+
+    def trigger_eclipse_nova(self, auto_save=False):
+        if self.current_room is None:
+            return False
+        focus_p = self._primary_alive_player() or self.player
+        if focus_p is None:
+            return False
+        if not auto_save and float(getattr(self, "resonance", 0.0)) < 100.0:
+            return False
+        self.resonance = 0.0
+        self.resonance_hold = 0.0
+        self.resonance_flash = 36.0
+        px, py = float(focus_p.x), float(focus_p.y)
+        nova_dmg = max(10.0, float(getattr(focus_p, "damage", 3.5)) * 3.8)
+        hit_rad = 295.0
+        clear_rad = 335.0
+        for e in self.current_room.enemies:
+            if not getattr(e, "alive", False):
+                continue
+            dx, dy = e.x - px, e.y - py
+            dist = math.hypot(dx, dy)
+            if dist <= hit_rad:
+                nx = (dx / dist) if dist > 1e-3 else 1.0
+                ny = (dy / dist) if dist > 1e-3 else 0.0
+                e.take_damage(nova_dmg, nx * 6.5, ny * 6.5)
+        for b in self.current_room.bosses:
+            if not getattr(b, "alive", False):
+                continue
+            if math.hypot(b.x - px, b.y - py) <= hit_rad + getattr(b, "radius", 24):
+                b.take_damage(nova_dmg * 0.85)
+        kept_projs = []
+        for pr in self.enemy_projectiles:
+            if math.hypot(pr.x - px, pr.y - py) <= clear_rad:
+                self.particles.append(RingParticle(pr.x, pr.y, 16, (245, 245, 245), 8, 2))
+            else:
+                kept_projs.append(pr)
+        self.enemy_projectiles = kept_projs
+        for cp in self._get_active_players():
+            cp.invuln_timer = max(float(getattr(cp, "invuln_timer", 0.0)), 52.0 if auto_save else 42.0)
+            bonus_cap = max(1.0, float(getattr(cp, "lantern_bonus", 1.0)) + 0.25)
+            cp.lantern_fuel = min(bonus_cap, float(getattr(cp, "lantern_fuel", 1.0)) + 0.24)
+        self.particles.append(RingParticle(px, py, 140, (252, 252, 252), 14, 4))
+        self.particles.append(RingParticle(px, py, 245, (232, 232, 232), 20, 3))
+        self.particles.append(RingParticle(px, py, 320, (190, 190, 190), 26, 2))
+        for k in range(18):
+            ang = (k / 18.0) * math.pi * 2.0
+            spd = 3.8 + (k % 3) * 1.6
+            self.particles.append(SplashParticle(px, py, math.cos(ang) * spd, math.sin(ang) * spd, (248, 248, 248), 3, 20))
+        play_sound("eclipse_nova")
+        self._trigger_shake(9.0 if auto_save else 7.5, 18.0)
+        if auto_save:
+            self.ui.show_banner(tr("eclipse_save_banner"), tr("eclipse_nova_sub"), duration=95.0)
+        else:
+            self.ui.show_banner(tr("eclipse_nova_banner"), tr("eclipse_nova_sub"), duration=75.0)
+        return True
+
     def _update_playing(self, dt):
         self.ui.update(dt)
         if self.current_room is None or self.player is None:
@@ -2397,6 +2473,12 @@ class Game:
                         self._push_lan_snapshot()
                 return
         sim_dt = dt * self.timescale
+        if self.resonance_flash > 0.0:
+            self.resonance_flash = max(0.0, self.resonance_flash - dt)
+        if self.resonance_hold > 0.0:
+            self.resonance_hold = max(0.0, self.resonance_hold - sim_dt)
+        elif 0.0 < self.resonance < 100.0 and (self.current_room.enemies or self.current_room.bosses):
+            self.resonance = max(0.0, self.resonance - 0.065 * sim_dt)
         all_targets_dash = [e for e in self.current_room.enemies if e.alive] + [b for b in self.current_room.bosses if b.alive]
         if self.lan_host.running and self.lan_host.client_connected:
             if not self.coop_enabled or self.player2 is None:
@@ -2825,6 +2907,7 @@ class Game:
         spawned_children = []
         if dead_enemies:
             primary_p.kills += len(dead_enemies)
+            self._add_resonance(18.0 * len(dead_enemies), primary_p)
             self.quest_manager.trigger(self, "kill", len(dead_enemies))
             self.account_manager.record_stat("kills", len(dead_enemies))
             if self.game_mode == "fading_light":
@@ -2850,6 +2933,7 @@ class Game:
                 if hasattr(b, "cleanup_arena"):
                     b.cleanup_arena(self.current_room)
                 primary_p.kills += 1
+                self._add_resonance(38.0, primary_p)
                 self.quest_manager.trigger(self, "boss_kill")
                 self.account_manager.record_stat("kills", 1)
                 self.account_manager.record_stat("bosses_killed", 1)
@@ -2870,6 +2954,7 @@ class Game:
                     if hasattr(b, "cleanup_arena"):
                         b.cleanup_arena(self.current_room)
                     primary_p.kills += 1
+                    self._add_resonance(38.0, primary_p)
                     self.quest_manager.trigger(self, "boss_kill")
                     self.account_manager.record_stat("kills", 1)
                     self.account_manager.record_stat("bosses_killed", 1)
@@ -3295,7 +3380,12 @@ class Game:
         self._sync_room_computer_audio(self.current_room, listener_p)
 
         if self._all_players_dead():
-            self._on_run_end(won=False)
+            if float(getattr(self, "resonance", 0.0)) >= 100.0 and self.player is not None:
+                self.player.soul_hp = max(2, int(getattr(self.player, "soul_hp", 0)))
+                self.player.invuln_timer = 70.0
+                self.trigger_eclipse_nova(auto_save=True)
+            else:
+                self._on_run_end(won=False)
 
     def _collect_lights(self, room):
         extras = []
@@ -3344,7 +3434,18 @@ class Game:
             pt.draw(world)
 
         focus_p = self._primary_alive_player() or self.player
+        res_tier = self.get_resonance_tier()
+        if res_tier >= 3:
+            pulse_r = int(26 + math.sin(self.time_acc * 0.22) * 3.5)
+            pygame.draw.circle(world, (240, 240, 240), (int(focus_p.x), int(focus_p.y)), pulse_r, 1)
+            for k in range(4):
+                ang = self.time_acc * 0.07 + k * (math.pi * 0.5)
+                sx = int(focus_p.x + math.cos(ang) * (pulse_r + 3))
+                sy = int(focus_p.y + math.sin(ang) * (pulse_r + 3))
+                pygame.draw.circle(world, (255, 255, 255), (sx, sy), 2)
         fuel = focus_p.lantern_fuel * focus_p.lantern_bonus if self.game_mode == "fading_light" else focus_p.lantern_bonus
+        if res_tier > 0 or self.resonance_flash > 0.0:
+            fuel *= 1.0 + res_tier * 0.08 + (0.48 * (self.resonance_flash / 36.0) if self.resonance_flash > 0.0 else 0.0)
         if focus_p.has_effect("lantern_blaze"):
             fuel = max(fuel * 1.45, 1.65)
         extra_lights = self._collect_lights(self.current_room)
@@ -3396,6 +3497,7 @@ class Game:
             touch_active=self.touch.is_active(),
             p2=self.player2 if self.coop_enabled else None,
             computer_hint=comp_hint,
+            resonance=self.resonance,
         )
         if self.state == "PLAYING" and not self.editor.active and not self.console.open:
             self.touch.draw(self.screen, self.player, self.ui, near_terminal=bool(comp_hint))
@@ -6721,7 +6823,9 @@ class Game:
                     elif ev_key == get_keybind("relic") and p1_alive:
                         self._trigger_active_item(self.player)
                     elif (ev_key in (pygame.K_RETURN, pygame.K_KP_ENTER) or (ev_key == pygame.K_g and not is_key_bound_to_any(pygame.K_g))) and p1_alive:
-                        self._interact_computer_terminal(self.current_room, self.player)
+                        used_term = self._interact_computer_terminal(self.current_room, self.player)
+                        if not used_term and ev_key == pygame.K_g and self.resonance >= 100.0:
+                            self.trigger_eclipse_nova()
                     elif ev_key == get_keybind("quests") or (ev_key == pygame.K_q and not is_key_bound_to_any(pygame.K_q)) or (ev_key == pygame.K_j and not self.coop_enabled and not is_key_bound_to_any(pygame.K_j)):
                         self.quest_manager.log_open = not self.quest_manager.log_open
                     elif ev_key == get_keybind("jump") and not self.editor.active and p1_alive:
@@ -7322,11 +7426,22 @@ class Game:
             has_live_boss = bool(st and st.get("bosses"))
             update_music("boss" if has_live_boss else "combat")
         elif self.state in ("PLAYING", "CHAOS_DRAFT", "CUTSCENE"):
+            room_obj = self.current_room
             has_live_boss = bool(
-                self.current_room is not None
-                and any(getattr(b, "alive", False) for b in getattr(self.current_room, "bosses", ()))
+                room_obj is not None
+                and any(getattr(b, "alive", False) for b in getattr(room_obj, "bosses", ()))
             )
-            update_music("boss" if has_live_boss else "combat")
+            if has_live_boss:
+                update_music("boss")
+            else:
+                rtype = getattr(room_obj, "room_type", "normal") if room_obj is not None else "normal"
+                fl = int(getattr(self, "floor_level", 1) or 1)
+                if rtype in ("treasure", "shop", "library", "arcade", "angel"):
+                    update_music("sanctuary")
+                elif fl >= 4 or rtype in ("curse", "devil", "sacrifice"):
+                    update_music("abyss")
+                else:
+                    update_music("combat")
         elif self.state in ("MENU", "SETTINGS", "ACCOUNTS", "SAVES", "MODS", "CODEX", "CHRONICLE", "TUTORIAL", "LAN_LOBBY", "PAUSED", "GAME_OVER", "VICTORY"):
             stop_computer_audio()
             update_music("menu")

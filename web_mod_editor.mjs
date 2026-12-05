@@ -448,6 +448,194 @@ def on_new_floor(player, floor_num, api):
     api.log(f"Alchemist Forge: Floor {floor_num} +3 coins")
 `,
   },
+  {
+    filename: "eclipse_resonance_overdrive.py",
+    title: "Перегрузка Затмения",
+    desc: "Добавляет реликвию «Призма Затмения», ускоряет набор Резонанса Фонаря и даёт всплеск урона при входе к боссу.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Eclipse Resonance Overdrive
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "eclipse_resonance_overdrive",
+    "name": "Перегрузка Затмения",
+    "name_en": "Eclipse Resonance Overdrive",
+    "version": "1.0",
+    "author": "DarkVault Global",
+    "scope": "global",
+    "description": "Добавляет реликвию «Призма Затмения», ускоряет набор Резонанса Фонаря и даёт всплеск урона при входе к боссу.",
+    "description_en": "Adds the 'Eclipse Prism' relic, accelerates Lantern Resonance charging, and boosts damage on boss room entry.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "eclipse_prism",
+        "name": "Призма Затмения",
+        "name_en": "Eclipse Prism",
+        "desc": "+1.2 Урон, +0.25 Скорость, ускоренный заряд Резонанса",
+        "desc_en": "+1.2 DMG, +0.25 Speed, faster Resonance charge",
+        "type": "passive",
+        "dmg_add": 1.2,
+        "speed_add": 0.25,
+        "range_add": 45,
+        "color": (244, 244, 244),
+        "icon": "star",
+    })
+
+
+def on_player_init(player, api):
+    player.resonance_gain_mult = max(float(getattr(player, "resonance_gain_mult", 1.0)), 1.45)
+    player.damage += 0.45
+
+
+def on_room_enter(player, room, api):
+    if getattr(room, "room_type", "") == "boss" and not getattr(room, "cleared", False):
+        player.lantern_fuel = min(1.0, float(getattr(player, "lantern_fuel", 1.0)) + 0.35)
+        player.speed = min(7.2, player.speed + 0.15)
+        api.log("Eclipse Overdrive: boss surge active")
+`,
+  },
+  {
+    filename: "clockwork_familiar_guild.py",
+    title: "Гильдия Часовых Стражей",
+    desc: "Добавляет реликвию «Латунный Маятник», дарует орбитальных стражей, ускоряет стрельбу и выдаёт ключ на каждом ярусе.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Clockwork Familiar Guild
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "clockwork_familiar_guild",
+    "name": "Гильдия Часовых Стражей",
+    "name_en": "Clockwork Familiar Guild",
+    "version": "1.0",
+    "author": "Gearwright",
+    "scope": "global",
+    "description": "Добавляет реликвию «Латунный Маятник», дарует орбитальных стражей, ускоряет стрельбу и выдаёт ключ на каждом ярусе.",
+    "description_en": "Adds the 'Brass Pendulum' relic, grants orbital guardians, boosts fire rate, and supplies +1 key per floor.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "brass_pendulum",
+        "name": "Латунный Маятник",
+        "name_en": "Brass Pendulum",
+        "desc": "+Скорострельность, +1 Орбиталь, +1 Ключ",
+        "desc_en": "+Fire Rate, +1 Orbital, +1 Key",
+        "type": "passive",
+        "keys_add": 1,
+        "dmg_add": 0.4,
+        "color": (218, 218, 218),
+        "icon": "gear",
+    })
+
+
+def on_player_init(player, api):
+    player.orbitals = int(getattr(player, "orbitals", 0)) + 1
+    player.fire_delay = max(5.0, float(getattr(player, "fire_delay", 14.0)) - 1.5)
+    player.keys = int(getattr(player, "keys", 0)) + 1
+
+
+def on_new_floor(player, floor_num, api):
+    player.keys = int(getattr(player, "keys", 0)) + 1
+    api.log(f"Clockwork Guild: Floor {floor_num} +1 key")
+`,
+  },
+  {
+    filename: "blood_moon_harvester.py",
+    title: "Жнец Кровавой Луны",
+    desc: "Добавляет реликвию «Алая Чаша», пробивающие слёзы, +1.2 к урону и шанс выпадения сердца за зачистку комнат.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Blood Moon Harvester
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "blood_moon_harvester",
+    "name": "Жнец Кровавой Луны",
+    "name_en": "Blood Moon Harvester",
+    "version": "1.0",
+    "author": "NoirReaper",
+    "scope": "global",
+    "description": "Добавляет реликвию «Алая Чаша», пробивающие слёзы, +1.2 к урону и шанс выпадения сердца за зачистку комнат.",
+    "description_en": "Adds the 'Crimson Chalice' relic, piercing tears, +1.2 DMG, and a heart drop chance on room clears.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "crimson_chalice",
+        "name": "Алая Чаша",
+        "name_en": "Crimson Chalice",
+        "desc": "+1.6 Урон, пробивающие слёзы, +1 Контейнер сердца",
+        "desc_en": "+1.6 DMG, piercing tears, +1 Heart Container",
+        "type": "passive",
+        "dmg_add": 1.6,
+        "hp_add": 2,
+        "color": (235, 235, 235),
+        "icon": "cup",
+    })
+
+
+def on_player_init(player, api):
+    player.damage += 1.2
+    player.has_piercing = True
+
+
+def on_room_clear(player, room, api):
+    if api.rand() < 0.34:
+        room.spawn_pickup(room.center_x + 26, room.center_y - 22, "heart")
+`,
+  },
+  {
+    filename: "frost_mirror_aegis.py",
+    title: "Эгида Ледяного Зеркала",
+    desc: "Добавляет реликвию «Осколок Зеркала», щит душ, увеличенную дальность выстрела и шанс выпадения сердца души.",
+    enabled: true,
+    builtIn: true,
+    code: `# Global Community Mod: Frost Mirror Aegis
+# Automatically available to every DarkVault player in the global library.
+
+MOD_META = {
+    "id": "frost_mirror_aegis",
+    "name": "Эгида Ледяного Зеркала",
+    "name_en": "Frost Mirror Aegis",
+    "version": "1.0",
+    "author": "VaultGlass",
+    "scope": "global",
+    "description": "Добавляет реликвию «Осколок Зеркала», щит душ, увеличенную дальность выстрела и шанс выпадения сердца души.",
+    "description_en": "Adds the 'Mirror Shard' relic, extra soul shield, extended tear range, and a soul heart drop chance.",
+}
+
+
+def on_register(api):
+    api.add_item({
+        "id": "mirror_shard",
+        "name": "Осколок Зеркала",
+        "name_en": "Mirror Shard",
+        "desc": "+2 Сердца души, +70 Дальность, отскок слёз",
+        "desc_en": "+2 Soul Hearts, +70 Range, bouncing tears",
+        "type": "passive",
+        "soul_add": 4,
+        "range_add": 70,
+        "color": (250, 250, 250),
+        "icon": "diamond",
+    })
+
+
+def on_player_init(player, api):
+    player.soul_hp += 2
+    player.tear_range = float(getattr(player, "tear_range", 320.0)) + 55.0
+
+
+def on_room_clear(player, room, api):
+    if api.rand() < 0.22:
+        room.spawn_pickup(room.center_x - 32, room.center_y - 18, "soul_heart")
+`,
+  },
 ];
 
 export const CODE_SNIPPETS = {

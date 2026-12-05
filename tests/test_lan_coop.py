@@ -337,7 +337,7 @@ class TestLanCoop(unittest.TestCase):
         from room import Machine, Room
         from sound import COMPUTER_TRACKS, SoundBank
 
-        self.assertEqual(len(COMPUTER_TRACKS), 4)
+        self.assertEqual(len(COMPUTER_TRACKS), 8)
         for rtype in ("start", "arcade", "library"):
             rm = Room((0, 0), rtype, floor_level=1, layout_key="empty", build_contents=True)
             comps = [m for m in rm.machines if m.kind == "computer_terminal"]
@@ -345,9 +345,9 @@ class TestLanCoop(unittest.TestCase):
             self.assertTrue(comps[0].playing)
             self.assertIsNotNone(comps[0].get_light_source())
 
-        # Cycle through all 4 tracks -> OFF -> back to Track 0
+        # Cycle through all 8 tracks -> OFF -> back to Track 0
         m = Machine(200, 200, "computer_terminal", track_idx=0, playing=True)
-        for expected in (1, 2, 3):
+        for expected in (1, 2, 3, 4, 5, 6, 7):
             m.cooldown = 0.0
             self.assertTrue(m.cycle_track())
             self.assertTrue(m.playing)

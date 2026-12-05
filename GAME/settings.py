@@ -476,7 +476,7 @@ EFFECTS_PRESETS = {
     "medium": {
         "light_w": 480,
         "light_h": 270,
-        "shadows": False,
+        "shadows": True,
         "dust_mult": 0.65,
         "max_particles": 90,
         "glow": True,
@@ -857,7 +857,8 @@ def get_effects_config():
             tuned["light_h"] = min(int(tuned["light_h"]), 180)
             tuned["max_particles"] = min(int(tuned["max_particles"]), 56)
             tuned["dust_mult"] = min(float(tuned["dust_mult"]), 0.35)
-            tuned["shadows"] = False
+            # Keep fast low-res directional raycast shadows enabled on medium/high Android!
+            tuned["shadows"] = (q != "low")
             tuned["bloom"] = False
         tuned["smooth_scale"] = False
         return tuned
@@ -1782,9 +1783,14 @@ def get_particle_surf(radius, lum, alpha):
         return cached
     _prune_cache(_PARTICLE_CACHE, 512)
     size = ir * 2 + 4
-    hi = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
-    draw_aa_circle(hi, (il, il, il, ia), size, size, ir * 2)
-    surf = _finalize_alpha_surf(pygame.transform.smoothscale(hi, (size, size)))
+    if is_android():
+        surf = pygame.Surface((size, size), pygame.SRCALPHA)
+        draw_aa_circle(surf, (il, il, il, ia), size // 2, size // 2, ir)
+        surf = _finalize_alpha_surf(surf)
+    else:
+        hi = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+        draw_aa_circle(hi, (il, il, il, ia), size, size, ir * 2)
+        surf = _finalize_alpha_surf(pygame.transform.smoothscale(hi, (size, size)))
     _PARTICLE_CACHE[key] = surf
     return surf
 
@@ -1850,6 +1856,97 @@ def get_vignette_surf(w=SCREEN_WIDTH, h=SCREEN_HEIGHT, strength=175):
     surf = pil_lanczos_blur(raw_surf, int(w), int(h), blur_radius=2.0)
     _VIGNETTE_CACHE[key] = surf
     return surf
+
+
+_STONE_GRAIN_CACHE = {}
+
+
+def get_stone_grain_overlay(w, h, seed=1, contrast=18):
+    """Generate and cache a subtle tiled monochrome stone micro-grain alpha texture (baked into room BG once)."""
+    iw = max(32, int(w))
+    ih = max(32, int(h))
+    sd = int(seed) & 0xFFFF
+    ct = int(clamp(contrast, 6, 48))
+    key = (iw, ih, sd, ct)
+    cached = _STONE_GRAIN_CACHE.get(key)
+    if cached is not None:
+        return cached
+    _prune_cache(_STONE_GRAIN_CACHE, 24)
+    # Compact procedural tile upscaled softly for natural mineral pitting & grain with minimal CPU cost
+    tw = 96 if is_android() else 160
+    th = 54 if is_android() else 90
+    buf = bytearray(tw * th * 4)
+    st = (sd * 1103515245 + 12345) & 0xFFFFFFFF
+    for y in range(th):
+        row = y * tw * 4
+        for x in range(tw):
+            st = (st * 1664525 + 1013904223 + x * 31 + y * 97) & 0xFFFFFFFF
+            v = (st >> 24) & 0xFF
+            idx = row + x * 4
+            if v < 96:
+                buf[idx] = 0
+                buf[idx + 1] = 0
+                buf[idx + 2] = 0
+                buf[idx + 3] = int(((96 - v) / 96.0) * ct * 1.15)
+            elif v > 176:
+                buf[idx] = 255
+                buf[idx + 1] = 255
+                buf[idx + 2] = 255
+                buf[idx + 3] = int(((v - 176) / 79.0) * ct * 0.72)
+    raw = _rgba_from_bytes(buf, tw, th)
+    if is_android():
+        surf = _finalize_alpha_surf(pygame.transform.scale(raw, (iw, ih)))
+    else:
+        surf = _finalize_alpha_surf(pygame.transform.smoothscale(raw, (iw, ih)))
+    _STONE_GRAIN_CACHE[key] = surf
+    return surf
+
+
+def _draw_projected_shadow_wedge(surf, x, y, base_w, base_h, dx, dy, length, alpha):
+    """Draw a tapered directional cast-shadow polygon away from a light source (not a flat circle)."""
+    if length < 3.0 or alpha < 10:
+        return
+    a = int(clamp(round(alpha), 0, 175))
+    # Perpendicular axis for base width at entity feet
+    px = -dy
+    py = dx
+    hw = max(4.0, base_w * 0.44)
+    tip_hw = hw * 0.62
+    bx = x
+    by = y + 1.0
+    ex = bx + dx * length
+    ey = by + dy * length * 0.76
+    mx = bx + dx * (length * 0.54)
+    my = by + dy * (length * 0.54) * 0.76
+    mid_hw = hw * 0.90
+    # Outer soft penumbra polygon
+    pen_a = max(6, int(a * 0.48))
+    pen_pts = [
+        (bx - px * (hw * 1.08), by - py * (hw * 0.62)),
+        (mx - px * (mid_hw * 1.16), my - py * (mid_hw * 0.66)),
+        (ex - px * (tip_hw * 1.18), ey - py * (tip_hw * 0.62)),
+        (ex + dx * (length * 0.16), ey + dy * (length * 0.12)),
+        (ex + px * (tip_hw * 1.18), ey + py * (tip_hw * 0.62)),
+        (mx + px * (mid_hw * 1.16), my + py * (mid_hw * 0.66)),
+        (bx + px * (hw * 1.08), by + py * (hw * 0.62)),
+    ]
+    # Core directional umbra polygon (shorter and crisper)
+    cx_end = bx + dx * (length * 0.68)
+    cy_end = by + dy * (length * 0.68) * 0.76
+    umb_pts = [
+        (bx - px * (hw * 0.86), by - py * (hw * 0.50)),
+        (cx_end - px * (tip_hw * 0.78), cy_end - py * (tip_hw * 0.44)),
+        (cx_end + dx * (length * 0.08), cy_end + dy * (length * 0.06)),
+        (cx_end + px * (tip_hw * 0.78), cy_end + py * (tip_hw * 0.44)),
+        (bx + px * (hw * 0.86), by + py * (hw * 0.50)),
+    ]
+    try:
+        ip_pen = [(int(round(qx)), int(round(qy))) for qx, qy in pen_pts]
+        ip_umb = [(int(round(qx)), int(round(qy))) for qx, qy in umb_pts]
+        pygame.gfxdraw.filled_polygon(surf, ip_pen, (0, 0, 0, pen_a))
+        pygame.gfxdraw.filled_polygon(surf, ip_umb, (0, 0, 0, a))
+    except Exception:
+        pass
 
 
 def draw_monochrome_shadow(surf, x, y, w, h, alpha=105):
@@ -1936,16 +2033,45 @@ def draw_dynamic_shadow(surf, x, y, w, h, light_sources=None, air_z=0.0, alpha=1
     elev_scale = max(0.54, 1.0 - az * 0.0085)
     eff_alpha *= max(0.42, 1.0 - az * 0.011)
 
+    # True stretched directional cast shadows projected away from active lights (works on BOTH PC & Android!)
+    if light_sources and (abs(off_x) > 0.35 or abs(off_y - 1.0) > 0.35):
+        vlen = math.hypot(off_x, off_y - 1.0) or 1.0
+        cast_dx = off_x / vlen
+        cast_dy = (off_y - 1.0) / vlen
+        cast_len = clamp(w * (0.58 + min(0.75, vlen * 0.11)) + az * 0.55, 10.0, max(28.0, w * 1.48))
+        _draw_projected_shadow_wedge(
+            surf,
+            x,
+            y,
+            w * elev_scale,
+            h * elev_scale,
+            cast_dx,
+            cast_dy,
+            cast_len,
+            eff_alpha * 0.62,
+        )
+
     if sec_shadow is not None:
         sec_w, sdx, sdy = sec_shadow
         s_shift = min(7.5, 1.6 + sec_w * 4.2 + az * 0.08)
         sx_off = sdx * s_shift
         sy_off = sdy * s_shift * 0.58 + 1.2
         sec_alpha = max(16.0, min(92.0, eff_alpha * 0.42 * min(1.0, sec_w)))
+        _draw_projected_shadow_wedge(
+            surf,
+            x,
+            y,
+            w * elev_scale * 0.88,
+            h * elev_scale * 0.88,
+            sdx,
+            sdy,
+            clamp(w * (0.44 + sec_w * 0.36), 8.0, w * 1.05),
+            sec_alpha * 0.68,
+        )
         sec_sh = get_shadow_surf(
             max(8, w * elev_scale * (1.0 + min(0.16, abs(sx_off) * 0.012))),
             max(4, h * elev_scale * (1.0 + min(0.10, abs(sy_off) * 0.008))),
-            sec_alpha,
+            sec_alpha * 0.72,
         )
         sbx = int(round((x + sx_off - sec_sh.get_width() * 0.5) / 2.0)) * 2
         sby = int(round((y + sy_off - sec_sh.get_height() * 0.5) / 2.0)) * 2
@@ -1953,7 +2079,7 @@ def draw_dynamic_shadow(surf, x, y, w, h, light_sources=None, air_z=0.0, alpha=1
 
     sw = max(8, w * elev_scale * (1.0 + min(0.24, abs(off_x) * 0.022)))
     sh_h = max(4, h * elev_scale * (1.0 + min(0.14, abs(off_y) * 0.014)))
-    sh = get_shadow_surf(sw, sh_h, eff_alpha)
+    sh = get_shadow_surf(sw, sh_h, eff_alpha * 0.76)
     bx = int(round((x + off_x - sh.get_width() * 0.5) / 2.0)) * 2
     by = int(round((y + off_y - sh.get_height() * 0.5) / 2.0)) * 2
     surf.blit(sh, (bx, by))

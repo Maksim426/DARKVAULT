@@ -13,6 +13,10 @@ COMPUTER_TRACKS = [
     {"id": "ash_fm", "i18n": "comp_track_1", "bpm": 112.0},
     {"id": "crypt_84", "i18n": "comp_track_2", "bpm": 104.0},
     {"id": "eclipse_wav", "i18n": "comp_track_3", "bpm": 78.0},
+    {"id": "monolith_fm", "i18n": "comp_track_4", "bpm": 86.0},
+    {"id": "glass_vault", "i18n": "comp_track_5", "bpm": 98.0},
+    {"id": "iron_march", "i18n": "comp_track_6", "bpm": 126.0},
+    {"id": "velvet_rain", "i18n": "comp_track_7", "bpm": 74.0},
 ]
 
 _LUT_SIZE = 2048
@@ -22,7 +26,7 @@ _RAD_TO_LUT = _LUT_SIZE / (2.0 * math.pi)
 _NOISE_RNG = random.Random(42069)
 _NOISE_LUT = [_NOISE_RNG.uniform(-1.0, 1.0) for _ in range(4096)]
 _NOISE_MASK = 4095
-_AUDIO_CACHE_VER = 2
+_AUDIO_CACHE_VER = 3
 
 
 def _audio_cache_dir():
@@ -140,7 +144,7 @@ class SoundBank:
         t.start()
 
     def _prewarm_worker(self):
-        default_music = ["menu", "combat", "boss"]
+        default_music = ["menu", "combat", "boss", "sanctuary", "abyss"]
         default_comp = list(range(len(COMPUTER_TRACKS)))
         idx_m = 0
         idx_c = 0
@@ -359,37 +363,105 @@ class SoundBank:
 
         lut = _SIN_LUT
         mask = _LUT_MASK
+        nz_lut = _NOISE_LUT
+        nz_mask = _NOISE_MASK
         lut_per_sr = _LUT_SIZE / float(sr)
         inv_lut = 1.0 / _LUT_SIZE
 
+        steps = 32
         if mode == "menu":
             bpm = 84.0
-            steps = 16
-            step_dur = 60.0 / bpm * 0.5
-            dur = steps * step_dur
-            bass_seq = [73.42, 73.42, 65.41, 65.41, 58.27, 58.27, 65.41, 55.00]
-            arp_seq = [293.66, 349.23, 440.00, 349.23, 261.63, 329.63, 392.00, 329.63,
-                       233.08, 293.66, 349.23, 293.66, 220.00, 277.18, 329.63, 277.18]
-            vol = 0.14
+            bass_seq = [
+                73.42, 73.42, 65.41, 65.41, 58.27, 58.27, 65.41, 55.00,
+                73.42, 73.42, 87.31, 82.41, 58.27, 65.41, 55.00, 55.00,
+            ]
+            arp_seq = [
+                293.66, 349.23, 440.00, 349.23, 261.63, 329.63, 392.00, 329.63,
+                233.08, 293.66, 349.23, 293.66, 220.00, 277.18, 329.63, 277.18,
+                293.66, 440.00, 523.25, 440.00, 349.23, 440.00, 587.33, 440.00,
+                233.08, 349.23, 440.00, 349.23, 220.00, 329.63, 440.00, 277.18,
+            ]
+            bell_seq = [587.33, 0.0, 0.0, 0.0, 523.25, 0.0, 0.0, 0.0, 466.16, 0.0, 0.0, 0.0, 440.00, 0.0, 554.37, 0.0]
+            vol = 0.145
+            lp_k = 0.27
+            echo_mix = 0.30
+            hat_lvl = 0.03
+            pad_ratio = 1.498
         elif mode == "boss":
             bpm = 136.0
-            steps = 16
-            step_dur = 60.0 / bpm * 0.5
-            dur = steps * step_dur
-            bass_seq = [73.42, 73.42, 77.78, 73.42, 65.41, 65.41, 69.30, 55.00]
-            arp_seq = [293.66, 311.13, 349.23, 440.00, 466.16, 440.00, 349.23, 311.13,
-                       293.66, 440.00, 466.16, 523.25, 440.00, 349.23, 311.13, 277.18]
-            vol = 0.15
+            bass_seq = [
+                73.42, 73.42, 77.78, 73.42, 65.41, 65.41, 69.30, 55.00,
+                73.42, 87.31, 77.78, 73.42, 58.27, 65.41, 69.30, 55.00,
+            ]
+            arp_seq = [
+                293.66, 311.13, 349.23, 440.00, 466.16, 440.00, 349.23, 311.13,
+                293.66, 440.00, 466.16, 523.25, 440.00, 349.23, 311.13, 277.18,
+                293.66, 349.23, 440.00, 587.33, 554.37, 466.16, 440.00, 349.23,
+                311.13, 466.16, 523.25, 622.25, 587.33, 440.00, 349.23, 277.18,
+            ]
+            bell_seq = [587.33, 0.0, 622.25, 0.0, 698.46, 0.0, 587.33, 0.0, 554.37, 0.0, 587.33, 0.0, 440.00, 0.0, 554.37, 0.0]
+            vol = 0.155
+            lp_k = 0.34
+            echo_mix = 0.24
+            hat_lvl = 0.095
+            pad_ratio = 1.414
+        elif mode == "sanctuary":
+            bpm = 76.0
+            bass_seq = [
+                87.31, 87.31, 73.42, 73.42, 65.41, 65.41, 82.41, 82.41,
+                87.31, 87.31, 98.00, 98.00, 65.41, 73.42, 82.41, 65.41,
+            ]
+            arp_seq = [
+                349.23, 440.00, 523.25, 0.0, 293.66, 392.00, 440.00, 0.0,
+                261.63, 329.63, 392.00, 523.25, 329.63, 392.00, 493.88, 0.0,
+                349.23, 523.25, 659.25, 523.25, 392.00, 493.88, 587.33, 0.0,
+                261.63, 392.00, 440.00, 523.25, 329.63, 440.00, 392.00, 0.0,
+            ]
+            bell_seq = [698.46, 0.0, 0.0, 0.0, 659.25, 0.0, 0.0, 0.0, 587.33, 0.0, 0.0, 0.0, 523.25, 0.0, 659.25, 0.0]
+            vol = 0.14
+            lp_k = 0.24
+            echo_mix = 0.38
+            hat_lvl = 0.018
+            pad_ratio = 1.25
+        elif mode == "abyss":
+            bpm = 96.0
+            bass_seq = [
+                55.00, 55.00, 51.91, 51.91, 49.00, 49.00, 46.25, 41.20,
+                55.00, 55.00, 61.74, 58.27, 49.00, 46.25, 43.65, 41.20,
+            ]
+            arp_seq = [
+                220.00, 261.63, 311.13, 261.63, 207.65, 246.94, 311.13, 0.0,
+                196.00, 233.08, 293.66, 233.08, 185.00, 220.00, 277.18, 220.00,
+                220.00, 311.13, 329.63, 311.13, 246.94, 293.66, 369.99, 293.66,
+                196.00, 261.63, 311.13, 261.63, 185.00, 246.94, 220.00, 0.0,
+            ]
+            bell_seq = [440.00, 0.0, 0.0, 466.16, 415.30, 0.0, 0.0, 0.0, 392.00, 0.0, 0.0, 369.99, 329.63, 0.0, 0.0, 0.0]
+            vol = 0.145
+            lp_k = 0.25
+            echo_mix = 0.36
+            hat_lvl = 0.055
+            pad_ratio = 1.414
         else:
             bpm = 108.0
-            steps = 16
-            step_dur = 60.0 / bpm * 0.5
-            dur = steps * step_dur
-            bass_seq = [65.41, 65.41, 77.78, 77.78, 58.27, 58.27, 61.74, 49.00]
-            arp_seq = [261.63, 311.13, 392.00, 311.13, 261.63, 349.23, 392.00, 311.13,
-                       233.08, 293.66, 349.23, 293.66, 246.94, 293.66, 392.00, 293.66]
-            vol = 0.13
+            bass_seq = [
+                65.41, 65.41, 77.78, 77.78, 58.27, 58.27, 61.74, 49.00,
+                65.41, 65.41, 87.31, 77.78, 58.27, 55.00, 61.74, 49.00,
+            ]
+            arp_seq = [
+                261.63, 311.13, 392.00, 311.13, 261.63, 349.23, 392.00, 311.13,
+                233.08, 293.66, 349.23, 293.66, 246.94, 293.66, 392.00, 293.66,
+                261.63, 392.00, 466.16, 392.00, 349.23, 392.00, 523.25, 392.00,
+                233.08, 349.23, 466.16, 349.23, 246.94, 392.00, 493.88, 392.00,
+            ]
+            bell_seq = [523.25, 0.0, 0.0, 0.0, 466.16, 0.0, 523.25, 0.0, 392.00, 0.0, 0.0, 0.0, 493.88, 0.0, 392.00, 0.0]
+            vol = 0.135
+            lp_k = 0.29
+            echo_mix = 0.26
+            hat_lvl = 0.062
+            pad_ratio = 1.498
 
+        step_dur = 60.0 / bpm * 0.5
+        dur = steps * step_dur
         n = max(1, int(sr * dur))
         step_n = max(1, n // steps)
         inv_step_n = 1.0 / step_n
@@ -397,10 +469,16 @@ class SoundBank:
         p_bass = 0.0
         p_arp = 0.0
         p_pad = 0.0
+        p_bell = 0.0
         p_kick = 0.0
         lp = 0.0
-        fade_n = 132
-        arp_soft_menu = (mode == "menu")
+        echo_delay = max(1, int(sr * step_dur * 1.5))
+        echo_buf = [0.0] * echo_delay
+        echo_pos = 0
+        fade_n = 160
+        arp_soft = mode in ("menu", "sanctuary")
+        is_boss = (mode == "boss")
+        nz_off = (len(mode) * 313) & nz_mask
         yield_mask = 2047 if yield_sleep >= 0.005 else 4095
 
         for i in range(n):
@@ -412,39 +490,79 @@ class SoundBank:
             local_t = (i % step_n) * inv_step_n
             b_freq = bass_seq[(s_idx // 2) % len(bass_seq)]
             a_freq = arp_seq[s_idx % len(arp_seq)]
+            rem = 1.0 - local_t
+            rem2 = rem * rem
 
             p_bass += b_freq * lut_per_sr
-            p_arp += a_freq * lut_per_sr
             p_pad += (b_freq * 2.0) * lut_per_sr
 
             ib = int(p_bass) & mask
             bp = ib * inv_lut
-            bass_val = (4.0 * bp - 1.0 if bp < 0.5 else 3.0 - 4.0 * bp) * 0.65 + lut[int(p_bass * 0.5) & mask] * 0.35
-            rem = 1.0 - local_t
-            bass_env = 0.55 + 0.45 * rem
+            bass_val = (4.0 * bp - 1.0 if bp < 0.5 else 3.0 - 4.0 * bp) * 0.62 + lut[int(p_bass * 0.5) & mask] * 0.38
+            if is_boss or mode == "abyss":
+                bass_val += (2.0 * bp - 1.0) * 0.16
+            bass_env = 0.52 + 0.48 * rem
 
-            arp_atk = 1.0 if local_t * 14.0 >= 1.0 else local_t * 14.0
-            rem2 = rem * rem
-            arp_env = arp_atk * (rem2 if arp_soft_menu else rem * (0.4 + 0.6 * rem))
-            ia = int(p_arp) & mask
-            arp_val = (lut[ia] * 0.72 + lut[(ia * 2) & mask] * 0.20 + lut[(ia * 3) & mask] * 0.08) * arp_env
+            arp_val = 0.0
+            if a_freq > 1.0:
+                p_arp += a_freq * lut_per_sr
+                arp_atk = 1.0 if local_t * 14.0 >= 1.0 else local_t * 14.0
+                arp_env = arp_atk * (rem2 if arp_soft else rem * (0.4 + 0.6 * rem))
+                ia = int(p_arp) & mask
+                arp_val = (lut[ia] * 0.68 + lut[(ia * 2) & mask] * 0.22 + lut[(ia * 3) & mask] * 0.10) * arp_env
 
+            # Counter-melody bell/chime on phrase B (steps 16..31)
+            bell_val = 0.0
+            if s_idx >= 16:
+                bl_freq = bell_seq[s_idx - 16]
+                if bl_freq > 1.0:
+                    p_bell += bl_freq * lut_per_sr
+                    ibl = int(p_bell) & mask
+                    bl_env = rem2 * (1.0 if local_t * 28.0 >= 1.0 else local_t * 28.0)
+                    bell_val = (lut[ibl] * 0.72 + lut[int(p_bell * 2.756) & mask] * 0.28) * bl_env * 0.24
+
+            # Harmonic organ / choir pad
             ipad = int(p_pad) & mask
-            pad_val = (lut[ipad] * 0.6 + lut[int(p_pad * 1.498) & mask] * 0.4) * 0.24
+            pad_val = (
+                lut[ipad] * 0.52
+                + lut[int(p_pad * pad_ratio) & mask] * 0.32
+                + lut[(ipad * 2) & mask] * 0.16
+            ) * (0.28 if mode in ("sanctuary", "abyss", "menu") else 0.22)
 
             kick_val = 0.0
-            if (mode == "boss" and s_idx % 2 == 0) or (mode == "combat" and s_idx % 4 == 0) or (mode == "menu" and s_idx % 8 == 0):
+            do_kick = (
+                (is_boss and s_idx % 2 == 0)
+                or (mode == "combat" and s_idx % 4 == 0)
+                or (mode == "abyss" and (s_idx % 8 == 0 or s_idx % 8 == 6))
+                or (mode in ("menu", "sanctuary") and s_idx % 8 == 0)
+            )
+            if do_kick:
                 if local_t < 0.42:
                     kt = local_t * 2.38095
-                    k_freq = 95.0 - 58.0 * kt
+                    k_freq = (104.0 if is_boss else 92.0) - 56.0 * kt
                     p_kick += k_freq * lut_per_sr
                     kr = 1.0 - kt
-                    kick_val = lut[int(p_kick) & mask] * (kr * kr) * (0.42 if mode == "boss" else 0.28)
+                    kick_val = lut[int(p_kick) & mask] * (kr * kr) * (0.42 if is_boss else 0.26)
                 else:
                     p_kick = 0.0
 
-            raw = bass_val * bass_env * 0.50 + arp_val * 0.42 + pad_val + kick_val
-            lp += 0.28 * (raw - lp)
+            hat_val = 0.0
+            if hat_lvl > 0.0 and local_t < 0.18:
+                if (is_boss and s_idx % 2 == 1) or (s_idx % 4 == 2) or (mode == "combat" and s_idx % 2 == 1):
+                    hr = 1.0 - local_t * 5.555
+                    h_scale = 1.0 if s_idx % 4 == 2 else 0.5
+                    hat_val = nz_lut[(i + nz_off) & nz_mask] * (hr * hr) * hat_lvl * h_scale
+
+            delayed = echo_buf[echo_pos]
+            melody_dry = arp_val * 0.40 + bell_val
+            melody_wet = melody_dry + delayed * echo_mix
+            echo_buf[echo_pos] = melody_wet * 0.62
+            echo_pos += 1
+            if echo_pos >= echo_delay:
+                echo_pos = 0
+
+            raw = bass_val * bass_env * 0.46 + melody_wet + pad_val + kick_val + hat_val
+            lp += lp_k * (raw - lp)
             if i < fade_n:
                 edge = i / float(fade_n)
             elif i > n - fade_n:
@@ -452,7 +570,7 @@ class SoundBank:
             else:
                 edge = 1.0
 
-            x = lp * 1.1
+            x = lp * 1.12
             soft = x / (1.0 + (x if x >= 0.0 else -x) * 0.45)
             sample = int(soft * vol * edge * 32767.0)
             if sample > 32767:
@@ -551,7 +669,7 @@ class SoundBank:
             lead_wave = "square"
             vol = 0.21
             lp_k = 0.34
-        else:
+        elif idx == 3:
             bpm = 78.0
             steps = 16
             step_dur = 60.0 / bpm * 0.5
@@ -563,6 +681,58 @@ class SoundBank:
             lead_wave = "tri"
             vol = 0.24
             lp_k = 0.26
+        elif idx == 4:
+            # Monolith FM — Dark Cathedral Organ
+            bpm = 86.0
+            steps = 16
+            step_dur = 60.0 / bpm * 0.5
+            bass_seq = [61.74, 61.74, 55.00, 55.00, 49.00, 49.00, 55.00, 46.25]
+            lead_seq = [
+                246.94, 293.66, 369.99, 0.0, 220.00, 277.18, 329.63, 0.0,
+                196.00, 246.94, 293.66, 369.99, 329.63, 293.66, 277.18, 220.00,
+            ]
+            lead_wave = "organ"
+            vol = 0.23
+            lp_k = 0.25
+        elif idx == 5:
+            # Glass Vault — Chime Noir
+            bpm = 98.0
+            steps = 16
+            step_dur = 60.0 / bpm * 0.5
+            bass_seq = [73.42, 73.42, 87.31, 87.31, 65.41, 65.41, 82.41, 73.42]
+            lead_seq = [
+                587.33, 0.0, 698.46, 523.25, 440.00, 0.0, 659.25, 587.33,
+                523.25, 0.0, 698.46, 783.99, 659.25, 0.0, 587.33, 440.00,
+            ]
+            lead_wave = "bell"
+            vol = 0.22
+            lp_k = 0.36
+        elif idx == 6:
+            # Iron March — Industrial Pulse
+            bpm = 126.0
+            steps = 16
+            step_dur = 60.0 / bpm * 0.5
+            bass_seq = [55.00, 55.00, 65.41, 55.00, 58.27, 58.27, 61.74, 49.00]
+            lead_seq = [
+                220.00, 220.00, 261.63, 329.63, 233.08, 233.08, 293.66, 261.63,
+                220.00, 329.63, 349.23, 329.63, 293.66, 261.63, 246.94, 220.00,
+            ]
+            lead_wave = "saw"
+            vol = 0.21
+            lp_k = 0.35
+        else:
+            # Velvet Rain — Lo-Fi Nocturne Piano
+            bpm = 74.0
+            steps = 16
+            step_dur = 60.0 / bpm * 0.5
+            bass_seq = [98.00, 98.00, 82.41, 82.41, 73.42, 73.42, 87.31, 82.41]
+            lead_seq = [
+                392.00, 493.88, 587.33, 0.0, 329.63, 440.00, 493.88, 0.0,
+                293.66, 392.00, 440.00, 523.25, 493.88, 0.0, 440.00, 392.00,
+            ]
+            lead_wave = "sine"
+            vol = 0.24
+            lp_k = 0.22
 
         dur = steps * step_dur
         n = max(1, int(sr * dur))
@@ -579,8 +749,8 @@ class SoundBank:
         echo_buf = [0.0] * echo_delay
         echo_pos = 0
         fade_n = 140
-        has_wow = idx in (0, 3)
-        hiss_amp = 0.012 if has_wow else 0.004
+        has_wow = idx in (0, 3, 7)
+        hiss_amp = 0.015 if idx == 7 else (0.012 if has_wow else 0.004)
         wow_step = 0.55 * lut_per_sr
         len_bass = len(bass_seq)
         len_lead = len(lead_seq)
@@ -622,6 +792,10 @@ class SoundBank:
                 elif lead_wave == "tri":
                     tp = il * inv_lut
                     lv = (4.0 * tp - 1.0 if tp < 0.5 else 3.0 - 4.0 * tp) * 0.7 + lut[(il * 2) & mask] * 0.25
+                elif lead_wave == "organ":
+                    lv = lut[il] * 0.48 + lut[(il * 2) & mask] * 0.28 + lut[(il * 3) & mask] * 0.14 + lut[(il * 4) & mask] * 0.10
+                elif lead_wave == "bell":
+                    lv = (lut[il] * 0.66 + lut[int(p_lead * 2.756) & mask] * 0.34) * (0.45 + 0.55 * rem)
                 else:
                     lv = lut[il] * 0.72 + lut[(il * 2) & mask] * 0.22 + lut[(il * 3) & mask] * 0.06
                 lead_val = (lv + lut[int(p_harm) & mask] * 0.16) * l_env
@@ -719,7 +893,7 @@ class SoundBank:
         if not self.enabled:
             return
         want_on = bool(GAME_SETTINGS.get("sound_enabled", True)) and bool(GAME_SETTINGS.get("music_enabled", True))
-        target = mode if (want_on and mode in ("menu", "combat", "boss")) else "none"
+        target = mode if (want_on and mode in ("menu", "combat", "boss", "sanctuary", "abyss")) else "none"
         m_track = int(GAME_SETTINGS.get("music_track", 0))
 
         def _get_track():
@@ -877,6 +1051,7 @@ class SoundBank:
 
         # Progression & UI SFX
         self.sounds["hero_unlock"] = self._synth_chord([293.66, 440.0, 587.33, 739.99, 880.0], 0.65, 0.26, "tri", arpeggio_step=0.07)
+        self.sounds["eclipse_nova"] = self._synth_chord([146.83, 293.66, 440.0, 587.33, 880.0], 0.58, 0.30, "tri", arpeggio_step=0.03)
         self.sounds["ui_click"] = self._synth(0.045, 520, 420, 0.12, "tri", decay_pow=2.2)
         self.sounds["ui_confirm"] = self._synth_chord([440.0, 659.25], 0.14, 0.16, "tri", arpeggio_step=0.035)
 

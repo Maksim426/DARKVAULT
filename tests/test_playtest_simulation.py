@@ -938,7 +938,15 @@ class DualDevicePlaytestSimulation(unittest.TestCase):
 
         cfg = settings.get_effects_config()
         self.assertFalse(cfg["smooth_scale"])
-        self.assertFalse(cfg["shadows"])
+        self.assertTrue(cfg["shadows"])
+        settings.GAME_SETTINGS["effects_quality"] = "low"
+        self.assertFalse(settings.get_effects_config()["shadows"])
+        settings.GAME_SETTINGS["effects_quality"] = "medium"
+
+        import sound
+        self.assertEqual(len(sound.COMPUTER_TRACKS), 8)
+        self.assertGreaterEqual(len(game_main.mod_manager.loaded_mods), 12)
+        self.assertEqual(game_main.mod_manager.mod_errors, {})
 
         game.start_new_run()
         game.fade_alpha = 0.0
@@ -959,6 +967,19 @@ class DualDevicePlaytestSimulation(unittest.TestCase):
         self.assertEqual(disp_min_a, 255)
         # Steady-state Android rendering must NOT invoke slow smoothscale per frame
         self.assertLessEqual(pg.transform._stats["smoothscale_calls"] - smooth_before, 4)
+
+        # Verify Eclipse Nova exclusive mechanic & HUD bar render cleanly
+        game.resonance = 100.0
+        self.assertEqual(game.get_resonance_tier(), 3)
+        self.assertTrue(game.trigger_eclipse_nova())
+        self.assertEqual(game.resonance, 0.0)
+        game.resonance = 68.0
+        for _ in range(5):
+            game.step_frame(1.0)
+            game._present_frame()
+        nova_luma, nova_min_a = game.display_surf.mean_luma_and_min_alpha()
+        self.assertGreater(nova_luma, 16.0)
+        self.assertEqual(nova_min_a, 255)
 
         # Save & reload slot 1
         ok = save_run_to_slot(1, game)

@@ -9,8 +9,8 @@ import {
   sanitizeModFilename,
 } from '../web_mod_editor.mjs';
 
-test('DEFAULT_MODS includes all 10 game & community mods with valid syntax', () => {
-  assert.equal(DEFAULT_MODS.length, 10);
+test('DEFAULT_MODS includes all 14 game & community mods with valid syntax', () => {
+  assert.equal(DEFAULT_MODS.length, 14);
   for (const mod of DEFAULT_MODS) {
     const check = validatePythonLikeSyntax(mod.code);
     assert.equal(check.valid, true, `Syntax errors in ${mod.filename}: ${check.errors.join('; ')}`);
@@ -22,6 +22,10 @@ test('DEFAULT_MODS includes all 10 game & community mods with valid syntax', () 
     'iron_bastion_protocol.py',
     'void_blink_relic.py',
     'alchemist_loot_forge.py',
+    'eclipse_resonance_overdrive.py',
+    'clockwork_familiar_guild.py',
+    'blood_moon_harvester.py',
+    'frost_mirror_aegis.py',
   ]) {
     assert.ok(DEFAULT_MODS.some((m) => m.filename === fn), `Missing ${fn} in DEFAULT_MODS`);
   }
@@ -78,7 +82,7 @@ test('mergeStoredMods keeps user edits and seeds newly added community mods', ()
     },
   ];
   const merged = mergeStoredMods(legacySaved, DEFAULT_MODS);
-  assert.equal(merged.length, 11);
+  assert.equal(merged.length, 15);
   assert.equal(merged[0].enabled, false);
   assert.equal(merged[0].title, 'Quick Boost Edited');
   assert.ok(merged.some((m) => m.filename === 'abyss_vortex_pack.py'));

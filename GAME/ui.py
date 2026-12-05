@@ -344,6 +344,7 @@ class UI:
         coop_tag="P2",
         coop_mode_label="CO-OP",
         computer_hint=None,
+        resonance=0.0,
     ):
         self._touch_active = bool(touch_active)
         phone = self._phone_mode(touch_active)
@@ -527,6 +528,34 @@ class UI:
             pygame.draw.rect(screen, (28, 28, 28), (fuel_bar_x, fuel_bar_y, fuel_bar_w, 6), border_radius=3)
             fill_l = 244 if fuel_r > 0.35 else (196 if int(self.banner_timer + pygame.time.get_ticks() * 0.02) % 2 == 0 else 112)
             pygame.draw.rect(screen, (fill_l, fill_l, fill_l), (fuel_bar_x, fuel_bar_y, int(fuel_bar_w * self.fuel_smooth), 6), border_radius=3)
+
+        res_val = clamp(float(resonance or 0.0), 0.0, 100.0)
+        if res_val > 0.5:
+            res_y = p1_rc.bottom + 4
+            res_h = 18
+            res_ready = res_val >= 100.0
+            res_border = 238 if res_ready else 92
+            res_panel = get_panel_surf(tl_w, res_h, fill_lum=12, fill_alpha=204, border_lum=res_border, radius=6)
+            screen.blit(res_panel, (p1_rc.x, res_y))
+            if res_ready:
+                lbl_txt = tr("hud_resonance_ready")
+                lbl_col = (255, 255, 255)
+            else:
+                tier_tag = tr("res_tier_2") if res_val >= 66.0 else (tr("res_tier_1") if res_val >= 33.0 else "")
+                lbl_txt = f"{tr('hud_resonance')} {int(res_val)}%" + (f" · {tier_tag}" if tier_tag else "")
+                lbl_col = PALETTE["text_main"] if res_val >= 33.0 else PALETTE["text_dim"]
+            res_lbl = fit_text_surf(self.font_tiny, lbl_txt, lbl_col, 136, max_h=12)
+            screen.blit(res_lbl, (p1_rc.x + 10, res_y + 3))
+            rb_x = p1_rc.x + 14 + res_lbl.get_width()
+            rb_w = max(44, (p1_rc.right - 10) - rb_x)
+            rb_y = res_y + 6
+            pygame.draw.rect(screen, (28, 28, 28), (rb_x, rb_y, rb_w, 6), border_radius=3)
+            fill_col = (252, 252, 252) if res_ready else ((220, 220, 220) if res_val >= 66.0 else (168, 168, 168))
+            pygame.draw.rect(screen, fill_col, (rb_x, rb_y, max(2, int(rb_w * (res_val / 100.0))), 6), border_radius=3)
+            for frac in (0.33, 0.66):
+                tx = rb_x + int(rb_w * frac)
+                pygame.draw.line(screen, (14, 14, 14), (tx, rb_y), (tx, rb_y + 5), 1)
+            pygame.draw.rect(screen, (120, 120, 120) if res_ready else (68, 68, 68), (rb_x, rb_y, rb_w, 6), 1, border_radius=3)
 
         mm_rc = hud_layout["minimap"]
         mm_panel = get_panel_surf(mm_rc.w, mm_rc.h, fill_lum=12, fill_alpha=206, border_lum=90, radius=10)

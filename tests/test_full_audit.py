@@ -307,7 +307,7 @@ class FullProjectAuditTests(unittest.TestCase):
             sh_surf = settings.get_shadow_surf(36, 14, 120)
             self.assertEqual(sh_surf.get_size(), (36, 14))
             ls = lighting.LightingSystem(1280, 720)
-            self.assertEqual(ls.shadow_buf.get_size(), (320, 180))
+            self.assertEqual(ls.shadow_buf.get_size(), (213, 120))
         finally:
             if old_get_surface is not None:
                 pygame.display.get_surface = old_get_surface
